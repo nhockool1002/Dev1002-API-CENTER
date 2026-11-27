@@ -1,3 +1,10 @@
+// Package workspaces (registry.go) — Catalog API theo mã nguồn (Code-as-Source-of-Truth).
+//
+// Mỗi ứng dụng khai báo endpoint của mình ngay trong code Go, ở package riêng
+// internal/workspaces/{app_code}/routes.go, bằng cách gọi workspaces.RegisterEndpoint(...)
+// trong hàm init(). Server đọc toàn bộ danh sách này lúc khởi động và tự đồng bộ
+// (upsert) vào core.app_endpoints — Admin Dashboard KHÔNG còn khai báo endpoint thủ công,
+// chỉ còn xem danh sách, bật/tắt (is_enabled/maintenance) và xuất tài liệu.
 package workspaces
 
 import (
@@ -13,16 +20,65 @@ import (
 // tx đã được mở sẵn với search_path trỏ vào schema riêng của app (Zero Cross-Schema Leakage).
 type HandlerFunc func(c *fiber.Ctx, tx pgx.Tx, app *AppMeta, ep *EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError)
 
-// Registry cho phép đăng ký business logic riêng theo từng cặp (app_code, endpoint_code),
-// tương ứng cấu trúc thư mục "internal/workspaces/{app_code}/handler_{endpoint_code}.go"
-// mô tả ở mục 8.1 tài liệu Kiến trúc. Khi chưa có handler riêng, Gateway dùng
-// genericDemoHandler để minh họa luồng Workspace Isolation vẫn hoạt động đúng.
+// EndpointSpec là "hợp đồng" đầy đủ của 1 endpoint, khai báo trực tiếp trong code Go
+// của app sở hữu nó — thay cho việc Admin gõ tay trên UI. Đây là nguồn chân lý duy nhất
+// cho method/path/tham số/tài liệu; Admin Dashboard chỉ quản lý trạng thái vận hành
+// (is_enabled, maintenance) của endpoint đã có trong catalog này.
+type EndpointSpec struct {
+	AppCode        string
+	EndpointCode   string
+	HTTPMethod     string
+	RoutePath      string // VD: "/aaa" (chưa gồm /api/v1/{app_code})
+	Description    string
+	AuthLevel      string // APP_SIGN | APP_SIGN_USER_JWT
+	RequireUserJWT bool
+	RequestSchema  []ParamSpec
+	SuccessSample  interface{}
+	BusinessErrors []BusinessError
+	Changelog      []ChangelogEntry
+	Handler        HandlerFunc // bắt buộc — business logic thật của endpoint
+}
+
+// registeredSpecs gom mọi EndpointSpec được đăng ký qua RegisterEndpoint ở init() của
+// các package internal/workspaces/{app_code}. Package-level vì init() chạy trước main(),
+// trước khi có bất kỳ *Registry instance nào tồn tại (giống cách database/sql.Register hoạt động).
+var registeredSpecs []EndpointSpec
+
+// RegisterEndpoint được gọi trong hàm init() của package internal/workspaces/{app_code}
+// để khai báo 1 endpoint và business logic xử lý nó. VD:
+//
+//	func init() {
+//	    workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+//	        AppCode: "kapinotes", EndpointCode: "PING", HTTPMethod: "GET", RoutePath: "/ping",
+//	        AuthLevel: "APP_SIGN", Handler: handlePing,
+//	    })
+//	}
+func RegisterEndpoint(spec EndpointSpec) {
+	registeredSpecs = append(registeredSpecs, spec)
+}
+
+// Registry tra cứu handler đã đăng ký theo (app_code, endpoint_code) để Gateway gọi lúc
+// xử lý request thật (xem Dispatch ở internal/middleware/gateway.go).
 type Registry struct {
 	handlers map[string]map[string]HandlerFunc
 }
 
+// NewRegistry dựng Registry và tự nạp toàn bộ EndpointSpec đã đăng ký qua RegisterEndpoint
+// (từ các package app đã được import — xem cmd/server/main.go).
 func NewRegistry() *Registry {
-	return &Registry{handlers: map[string]map[string]HandlerFunc{}}
+	r := &Registry{handlers: map[string]map[string]HandlerFunc{}}
+	for _, spec := range registeredSpecs {
+		if spec.Handler != nil {
+			r.Register(spec.AppCode, spec.EndpointCode, spec.Handler)
+		}
+	}
+	return r
+}
+
+// RegisteredSpecs trả về toàn bộ catalog endpoint đã khai báo trong code (dùng để đồng bộ
+// vào core.app_endpoints lúc khởi động — xem SyncEndpoints).
+func RegisteredSpecs() []EndpointSpec {
+	return registeredSpecs
 }
 
 func (r *Registry) Register(appCode, endpointCode string, fn HandlerFunc) {
@@ -39,9 +95,10 @@ func (r *Registry) Lookup(appCode, endpointCode string) HandlerFunc {
 	return nil
 }
 
-// GenericDemoHandler trả lại success_sample đã khai báo khi tạo endpoint (nếu có),
-// hoặc một payload mặc định xác nhận request đã đi qua toàn bộ chuỗi bảo mật & cô lập
-// schema thành công. Dùng cho mọi endpoint chưa gắn business logic tùy biến.
+// GenericDemoHandler trả lại success_sample khai báo trong EndpointSpec (nếu có), hoặc một
+// payload mặc định xác nhận request đã đi qua toàn bộ chuỗi bảo mật & cô lập schema thành
+// công. Dùng cho endpoint có trong catalog nhưng chưa gắn Handler thật (trường hợp hiếm vì
+// RegisterEndpoint yêu cầu Handler, nhưng vẫn giữ làm lưới an toàn).
 func GenericDemoHandler(c *fiber.Ctx, tx pgx.Tx, app *AppMeta, ep *EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
 	if len(ep.SuccessSample) > 0 {
 		var sample interface{}

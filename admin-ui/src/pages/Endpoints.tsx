@@ -2,21 +2,20 @@ import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
-import type { EndpointDetail, EndpointRow, ParamSpec } from "../lib/types";
-import { Button, Card, ErrorBanner, Field, Input, Modal, Select } from "../components/ui";
+import type { EndpointDetail, EndpointRow } from "../lib/types";
+import { Button, Card, ErrorBanner, Input, Modal } from "../components/ui";
 import ExportModal from "../components/ExportModal";
 import StorageFilesPanel from "../components/StorageFilesPanel";
 
-// SCR-04: Quản lý API Workspace — danh sách Endpoints, khai báo mới, bật/tắt nhanh,
-// và nút Export API Documents trên từng dòng + toàn bộ Workspace.
+// SCR-04: Quản lý API Workspace — danh sách Endpoints (khai báo sẵn trong code của từng
+// ứng dụng, tự đồng bộ lúc server khởi động), bật/tắt nhanh, và Export API Documents.
 export default function Endpoints() {
   const { appCode = "" } = useParams();
   const { isReadOnly } = useAuth();
   const [rows, setRows] = useState<EndpointRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
-  const [editing, setEditing] = useState<string | null>(null);
-  const [showCreate, setShowCreate] = useState(false);
+  const [viewing, setViewing] = useState<string | null>(null);
   const [exportTarget, setExportTarget] = useState<{ endpointCode?: string } | null>(null);
 
   const load = () => {
@@ -48,14 +47,13 @@ export default function Endpoints() {
           <h1 className="text-lg font-semibold text-slate-800">
             Workspace: {appCode} <span className="font-mono text-sm text-slate-400">(app_code: {appCode})</span>
           </h1>
-          <p className="text-sm text-slate-500">Quản lý danh sách API Endpoints và xuất tài liệu tích hợp.</p>
+          <p className="text-sm text-slate-500">
+            Danh sách API Endpoints khai báo trong code của ứng dụng này — xuất hiện tự động, không khai báo thủ công.
+          </p>
         </div>
-        <div className="flex gap-2">
-          <Button variant="secondary" onClick={() => setExportTarget({})}>
-            Export Toàn Bộ Workspace
-          </Button>
-          {!isReadOnly && <Button onClick={() => setShowCreate(true)}>+ Khai báo API Endpoint Mới</Button>}
-        </div>
+        <Button variant="secondary" onClick={() => setExportTarget({})}>
+          Export Toàn Bộ Workspace
+        </Button>
       </div>
 
       <ErrorBanner message={error} />
@@ -83,7 +81,10 @@ export default function Endpoints() {
                   <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{r.http_method}</span>
                 </td>
                 <td className="py-2">
-                  <div className="font-mono text-xs">/api/v1/{appCode}{r.route_path}</div>
+                  <div className="font-mono text-xs">
+                    /api/v1/{appCode}
+                    {r.route_path}
+                  </div>
                   <div className="text-xs text-slate-400">{r.description}</div>
                 </td>
                 <td className="py-2 text-xs">{r.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</td>
@@ -109,8 +110,8 @@ export default function Endpoints() {
                 </td>
                 <td className="py-2">
                   <div className="flex flex-col items-start gap-1 text-xs font-medium">
-                    <button className="text-brand-600 hover:underline" onClick={() => setEditing(r.endpoint_code)}>
-                      {isReadOnly ? "Xem" : "Sửa"}
+                    <button className="text-brand-600 hover:underline" onClick={() => setViewing(r.endpoint_code)}>
+                      Xem chi tiết
                     </button>
                     <button className="text-brand-600 hover:underline" onClick={() => setExportTarget({ endpointCode: r.endpoint_code })}>
                       Export API Doc
@@ -122,7 +123,8 @@ export default function Endpoints() {
             {filtered.length === 0 && (
               <tr>
                 <td colSpan={6} className="py-6 text-center text-slate-400">
-                  Chưa có Endpoint nào.
+                  Chưa có Endpoint nào — khai báo trong code (internal/workspaces/{appCode}/routes.go) rồi deploy lại để nó xuất hiện ở
+                  đây.
                 </td>
               </tr>
             )}
@@ -132,234 +134,100 @@ export default function Endpoints() {
 
       <StorageFilesPanel appCode={appCode} />
 
-      {(showCreate || editing) && (
-        <EndpointFormModal
-          appCode={appCode}
-          endpointCode={editing}
-          onClose={() => {
-            setShowCreate(false);
-            setEditing(null);
-          }}
-          onSaved={() => {
-            setShowCreate(false);
-            setEditing(null);
-            load();
-          }}
-        />
-      )}
+      {viewing && <EndpointDetailModal appCode={appCode} endpointCode={viewing} onClose={() => setViewing(null)} />}
 
-      {exportTarget && (
-        <ExportModal
-          appCode={appCode}
-          endpointCode={exportTarget.endpointCode}
-          onClose={() => setExportTarget(null)}
-        />
-      )}
+      {exportTarget && <ExportModal appCode={appCode} endpointCode={exportTarget.endpointCode} onClose={() => setExportTarget(null)} />}
     </div>
   );
 }
 
-function emptyParam(): ParamSpec {
-  return { name: "", in: "body", type: "string", required: false };
-}
-
-function EndpointFormModal({
-  appCode,
-  endpointCode,
-  onClose,
-  onSaved,
-}: {
-  appCode: string;
-  endpointCode: string | null;
-  onClose: () => void;
-  onSaved: () => void;
-}) {
-  const { isReadOnly } = useAuth();
-  const isEdit = !!endpointCode;
-  const [loading, setLoading] = useState(isEdit);
-  const [saving, setSaving] = useState(false);
+// EndpointDetailModal hiển thị READ-ONLY toàn bộ "hợp đồng" của 1 Endpoint (method, path,
+// tham số, mẫu response...) — dữ liệu này đến từ code của ứng dụng (EndpointSpec), Admin
+// Dashboard không còn sửa trực tiếp các trường này nữa.
+function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: string; endpointCode: string; onClose: () => void }) {
+  const [detail, setDetail] = useState<EndpointDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
 
-  const [code, setCode] = useState(endpointCode ?? "");
-  const [method, setMethod] = useState("POST");
-  const [path, setPath] = useState("/");
-  const [description, setDescription] = useState("");
-  const [authLevel, setAuthLevel] = useState<"APP_SIGN" | "APP_SIGN_USER_JWT">("APP_SIGN");
-  const [params, setParams] = useState<ParamSpec[]>([]);
-  const [successSample, setSuccessSample] = useState("{}");
-
   useEffect(() => {
-    if (!isEdit) return;
     api
       .get<EndpointDetail>(`/admin/apps/${appCode}/endpoints/${endpointCode}`)
-      .then((detail) => {
-        setMethod(detail.http_method);
-        setPath(detail.route_path);
-        setDescription(detail.description);
-        setAuthLevel(detail.auth_level);
-        setParams(detail.request_schema ?? []);
-        setSuccessSample(detail.success_sample !== undefined && detail.success_sample !== null ? JSON.stringify(detail.success_sample, null, 2) : "{}");
-      })
-      .catch((err) => setError(err instanceof ApiError ? err.message : "Không thể tải chi tiết Endpoint."))
-      .finally(() => setLoading(false));
-  }, [appCode, endpointCode, isEdit]);
-
-  const submit = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setSaving(true);
-    setError(null);
-    let parsedSample: unknown = undefined;
-    try {
-      parsedSample = successSample.trim() ? JSON.parse(successSample) : undefined;
-    } catch {
-      setError("JSON mẫu response không hợp lệ.");
-      setSaving(false);
-      return;
-    }
-    const payload = {
-      endpoint_code: code,
-      http_method: method,
-      route_path: path.startsWith("/") ? path : `/${path}`,
-      description,
-      auth_level: authLevel,
-      require_user_jwt: authLevel === "APP_SIGN_USER_JWT",
-      request_schema: params.filter((p) => p.name),
-      success_sample: parsedSample,
-      business_errors: [],
-      changelog: [],
-    };
-    try {
-      if (isEdit) {
-        await api.put(`/admin/apps/${appCode}/endpoints/${endpointCode}`, payload);
-      } else {
-        await api.post(`/admin/apps/${appCode}/endpoints`, payload);
-      }
-      onSaved();
-    } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu Endpoint.");
-    } finally {
-      setSaving(false);
-    }
-  };
+      .then(setDetail)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Không thể tải chi tiết Endpoint."));
+  }, [appCode, endpointCode]);
 
   return (
-    <Modal title={isEdit ? `Sửa Endpoint ${endpointCode}` : "Khai báo API Endpoint Mới"} onClose={onClose} wide>
-      {loading ? (
+    <Modal title={`Chi tiết Endpoint ${endpointCode} (chỉ đọc — khai báo trong code)`} onClose={onClose} wide>
+      <ErrorBanner message={error} />
+      {!detail ? (
         <div className="text-sm text-slate-500">Đang tải...</div>
       ) : (
-        <form onSubmit={submit}>
-          <ErrorBanner message={error} />
-          <div className="grid grid-cols-2 gap-x-4">
-            <Field label="Mã API (endpoint_code)">
-              <Input required disabled={isEdit} value={code} onChange={(e) => setCode(e.target.value.toUpperCase())} placeholder="AAA" />
-            </Field>
-            <Field label="HTTP Method">
-              <Select value={method} onChange={(e) => setMethod(e.target.value)}>
-                {["GET", "POST", "PUT", "DELETE", "PATCH"].map((m) => (
-                  <option key={m}>{m}</option>
-                ))}
-              </Select>
-            </Field>
-            <Field label={`Đường dẫn (sau /api/v1/${appCode})`}>
-              <Input required value={path} onChange={(e) => setPath(e.target.value)} placeholder="/aaa" />
-            </Field>
-            <Field label="Mức độ Xác thực (Auth Level)">
-              <Select value={authLevel} onChange={(e) => setAuthLevel(e.target.value as "APP_SIGN" | "APP_SIGN_USER_JWT")}>
-                <option value="APP_SIGN">App Sign</option>
-                <option value="APP_SIGN_USER_JWT">App Sign + User JWT</option>
-              </Select>
-            </Field>
-          </div>
-          <Field label="Mô tả ngắn">
-            <Input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Kích hoạt gói Pro" />
-          </Field>
-
-          <div className="mb-2 mt-3 flex items-center justify-between">
-            <span className="text-xs font-medium text-slate-600">Tham số Đầu vào (Request Body)</span>
-            <button
-              type="button"
-              className="text-xs font-medium text-brand-600 hover:underline"
-              onClick={() => setParams([...params, emptyParam()])}
-            >
-              + Thêm tham số
-            </button>
-          </div>
-          <div className="space-y-2">
-            {params.map((p, idx) => (
-              <div key={idx} className="grid grid-cols-12 gap-1.5 rounded-md border border-slate-100 p-2">
-                <input
-                  className="col-span-3 rounded border border-slate-200 px-2 py-1 text-xs"
-                  placeholder="tên trường"
-                  value={p.name}
-                  onChange={(e) => updateParam(params, setParams, idx, { name: e.target.value })}
-                />
-                <select
-                  className="col-span-2 rounded border border-slate-200 px-1 py-1 text-xs"
-                  value={p.type}
-                  onChange={(e) => updateParam(params, setParams, idx, { type: e.target.value as ParamSpec["type"] })}
-                >
-                  <option value="string">string</option>
-                  <option value="number">number</option>
-                  <option value="boolean">boolean</option>
-                  <option value="object">object</option>
-                </select>
-                <label className="col-span-2 flex items-center gap-1 text-xs">
-                  <input
-                    type="checkbox"
-                    checked={p.required}
-                    onChange={(e) => updateParam(params, setParams, idx, { required: e.target.checked })}
-                  />
-                  Bắt buộc
-                </label>
-                <input
-                  className="col-span-4 rounded border border-slate-200 px-2 py-1 text-xs"
-                  placeholder="mô tả"
-                  value={p.description ?? ""}
-                  onChange={(e) => updateParam(params, setParams, idx, { description: e.target.value })}
-                />
-                <button
-                  type="button"
-                  className="col-span-1 text-xs text-rose-500"
-                  onClick={() => setParams(params.filter((_, i) => i !== idx))}
-                >
-                  Xóa
-                </button>
+        <div className="space-y-3 text-sm">
+          <div className="grid grid-cols-2 gap-4">
+            <div>
+              <div className="text-xs font-medium text-slate-500">HTTP Method</div>
+              <div className="font-mono">{detail.http_method}</div>
+            </div>
+            <div>
+              <div className="text-xs font-medium text-slate-500">Đường dẫn</div>
+              <div className="font-mono">
+                /api/v1/{appCode}
+                {detail.route_path}
               </div>
-            ))}
-            {params.length === 0 && <div className="text-xs text-slate-400">Chưa có tham số nào.</div>}
+            </div>
+            <div>
+              <div className="text-xs font-medium text-slate-500">Mức xác thực</div>
+              <div>{detail.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</div>
+            </div>
+            <div>
+              <div className="text-xs font-medium text-slate-500">Mô tả</div>
+              <div>{detail.description || "—"}</div>
+            </div>
           </div>
 
-          <Field label="JSON mẫu Response Thành công (data)">
-            <textarea
-              className="h-24 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs"
-              value={successSample}
-              onChange={(e) => setSuccessSample(e.target.value)}
-            />
-          </Field>
-
-          <div className="mt-4 flex justify-end gap-2">
-            <Button type="button" variant="secondary" onClick={onClose}>
-              Đóng
-            </Button>
-            {!isReadOnly && (
-              <Button type="submit" disabled={saving}>
-                {saving ? "Đang lưu..." : "Lưu Endpoint"}
-              </Button>
+          <div>
+            <div className="mb-1 text-xs font-medium text-slate-500">Tham số Đầu vào (Request Body)</div>
+            {detail.request_schema.length === 0 ? (
+              <div className="text-xs text-slate-400">Endpoint này không có tham số đầu vào.</div>
+            ) : (
+              <table className="w-full text-xs">
+                <thead>
+                  <tr className="border-b border-slate-100 text-left text-slate-500">
+                    <th className="py-1 font-medium">Tên</th>
+                    <th className="py-1 font-medium">Kiểu</th>
+                    <th className="py-1 font-medium">Bắt buộc</th>
+                    <th className="py-1 font-medium">Mô tả</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {detail.request_schema.map((p) => (
+                    <tr key={p.name} className="border-b border-slate-50">
+                      <td className="py-1 font-mono">{p.name}</td>
+                      <td className="py-1">{p.type}</td>
+                      <td className="py-1">{p.required ? "Có" : "Không"}</td>
+                      <td className="py-1">{p.description ?? "—"}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
             )}
           </div>
-        </form>
+
+          {detail.success_sample !== undefined && detail.success_sample !== null && (
+            <div>
+              <div className="mb-1 text-xs font-medium text-slate-500">JSON mẫu Response Thành công</div>
+              <pre className="max-h-48 overflow-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100">
+                {JSON.stringify(detail.success_sample, null, 2)}
+              </pre>
+            </div>
+          )}
+
+          <div className="text-right">
+            <Button variant="secondary" onClick={onClose}>
+              Đóng
+            </Button>
+          </div>
+        </div>
       )}
     </Modal>
   );
-}
-
-function updateParam(
-  params: ParamSpec[],
-  setParams: (p: ParamSpec[]) => void,
-  idx: number,
-  patch: Partial<ParamSpec>,
-) {
-  const next = params.slice();
-  next[idx] = { ...next[idx], ...patch };
-  setParams(next);
 }

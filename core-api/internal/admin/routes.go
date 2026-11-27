@@ -25,11 +25,11 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Post("/apps", mw.RequireRole(adminauth.RoleSuperAdmin), h.CreateApp)
 	authed.Get("/apps/:app_code", mw.RequireAppScope(), h.GetApp)
 
-	// SCR-04: Quản lý API Workspace.
+	// SCR-04: Quản lý API Workspace. Endpoint được khai báo trong code (xem
+	// internal/workspaces/{app_code}/routes.go) và tự đồng bộ lúc server khởi động —
+	// Admin chỉ xem danh sách, bật/tắt và xuất tài liệu, không còn khai báo/sửa thủ công.
 	authed.Get("/apps/:app_code/endpoints", mw.RequireAppScope(), h.ListEndpoints)
-	authed.Post("/apps/:app_code/endpoints", mw.RequireAppScope(), mw.RequireWrite(), h.CreateEndpoint)
 	authed.Get("/apps/:app_code/endpoints/:endpoint_code", mw.RequireAppScope(), h.GetEndpoint)
-	authed.Put("/apps/:app_code/endpoints/:endpoint_code", mw.RequireAppScope(), mw.RequireWrite(), h.UpdateEndpoint)
 	authed.Patch("/apps/:app_code/endpoints/:endpoint_code/toggle", mw.RequireAppScope(), mw.RequireWrite(), h.ToggleEndpoint)
 
 	// Export API Documents (mục 3): mọi role trong phạm vi app được gán có thể export bản Masked;

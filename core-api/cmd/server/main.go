@@ -61,6 +61,9 @@ func main() {
 
 	store := workspaces.NewAppStore(db, rdb, enc)
 	registry := workspaces.NewRegistry()
+	if err := workspaces.SyncEndpoints(ctx, db); err != nil {
+		log.Printf("sync endpoints: %v", err)
+	}
 	issuer := adminauth.NewIssuer(cfg.AdminJWTSecret)
 	storageStore := storage.NewStore(db, enc)
 	adminHandlers := admin.New(db, rdb, store, issuer, enc, cfg, storageStore)
