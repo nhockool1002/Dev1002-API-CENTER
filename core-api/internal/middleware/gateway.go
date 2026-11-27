@@ -13,6 +13,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/golang-jwt/jwt/v5"
 	"github.com/jackc/pgx/v5"
 
 	"dev1002-api-center/core-api/internal/cryptoutil"
@@ -209,6 +210,14 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 		meta := c.Locals("app_meta").(*workspaces.AppMeta)
 		ep := c.Locals("endpoint_meta").(*workspaces.EndpointMeta)
 
+		if ep.RequireUserJWT {
+			userID, uerr := verifyUserToken(c, meta.AppSecret)
+			if uerr != nil {
+				return response.Fail(c, uerr)
+			}
+			c.Locals("user_id", userID)
+		}
+
 		var body map[string]interface{}
 		if len(c.Body()) > 0 {
 			if err := json.Unmarshal(c.Body(), &body); err != nil {
@@ -245,4 +254,32 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 
 		return response.Success(c, "Yêu cầu được xử lý thành công.", data)
 	}
+}
+
+// verifyUserToken kiểm tra header Authorization: Bearer <token> cho endpoint yêu cầu
+// phiên đăng nhập người dùng (require_user_jwt). Token do chính app tự cấp lúc Login
+// (ký HMAC-SHA256 bằng app_secret của riêng app đó — xem internal/workspaces/kapinotes/auth.go),
+// tách biệt hoàn toàn với JWT phiên Admin Dashboard.
+func verifyUserToken(c *fiber.Ctx, appSecret string) (string, *apperrors.AppError) {
+	header := c.Get(fiber.HeaderAuthorization)
+	if !strings.HasPrefix(header, "Bearer ") {
+		return "", apperrors.ErrUserTokenInvalid
+	}
+	raw := strings.TrimPrefix(header, "Bearer ")
+
+	claims := jwt.MapClaims{}
+	token, err := jwt.ParseWithClaims(raw, claims, func(t *jwt.Token) (interface{}, error) {
+		if _, ok := t.Method.(*jwt.SigningMethodHMAC); !ok {
+			return nil, fmt.Errorf("unexpected signing method")
+		}
+		return []byte(appSecret), nil
+	})
+	if err != nil || !token.Valid {
+		return "", apperrors.ErrUserTokenInvalid
+	}
+	userID, ok := claims["sub"].(string)
+	if !ok || userID == "" {
+		return "", apperrors.ErrUserTokenInvalid
+	}
+	return userID, nil
 }

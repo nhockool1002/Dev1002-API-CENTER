@@ -57,6 +57,29 @@ func RegisterEndpoint(spec EndpointSpec) {
 	registeredSpecs = append(registeredSpecs, spec)
 }
 
+// Migration là 1 đoạn SQL idempotent (CREATE ... IF NOT EXISTS / ADD COLUMN IF NOT EXISTS)
+// chạy bên trong schema riêng của app_code (search_path đã trỏ đúng, tên bảng không cần
+// tiền tố schema). Dùng khi 1 app cần mở rộng cấu trúc bảng nền tảng (VD: thêm cột
+// username/password_hash vào bảng users) ngoài bộ migration chuẩn trong app_template.
+type Migration struct {
+	AppCode string
+	SQL     string
+}
+
+var registeredMigrations []Migration
+
+// RegisterMigration được gọi trong init() của package internal/workspaces/{app_code},
+// cùng chỗ với RegisterEndpoint — xem internal/workspaces/kapinotes/auth.go làm ví dụ.
+func RegisterMigration(appCode, sql string) {
+	registeredMigrations = append(registeredMigrations, Migration{AppCode: appCode, SQL: sql})
+}
+
+// RegisteredMigrations trả về toàn bộ migration riêng-theo-app đã đăng ký (dùng bởi
+// ApplyMigrations lúc server khởi động — xem sync.go).
+func RegisteredMigrations() []Migration {
+	return registeredMigrations
+}
+
 // Registry tra cứu handler đã đăng ký theo (app_code, endpoint_code) để Gateway gọi lúc
 // xử lý request thật (xem Dispatch ở internal/middleware/gateway.go).
 type Registry struct {

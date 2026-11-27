@@ -61,6 +61,9 @@ func main() {
 
 	store := workspaces.NewAppStore(db, rdb, enc)
 	registry := workspaces.NewRegistry()
+	if err := workspaces.ApplyMigrations(ctx, db); err != nil {
+		log.Printf("apply app migrations: %v", err)
+	}
 	if err := workspaces.SyncEndpoints(ctx, db); err != nil {
 		log.Printf("sync endpoints: %v", err)
 	}

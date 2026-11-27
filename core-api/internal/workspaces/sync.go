@@ -6,8 +6,27 @@ import (
 	"fmt"
 	"log"
 
+	"github.com/jackc/pgx/v5"
+
 	"dev1002-api-center/core-api/internal/database"
 )
+
+// ApplyMigrations chạy mọi Migration đăng ký qua RegisterMigration bên trong schema
+// riêng của từng app (search_path đã trỏ đúng app_{app_code}). App chưa tồn tại (chưa
+// được Admin khởi tạo Workspace) sẽ bị bỏ qua, chỉ ghi log, không chặn server khởi động.
+func ApplyMigrations(ctx context.Context, db *database.DB) error {
+	for _, m := range RegisteredMigrations() {
+		schema := database.SchemaName(m.AppCode)
+		err := db.WithAppSchema(ctx, schema, func(tx pgx.Tx) error {
+			_, err := tx.Exec(ctx, m.SQL)
+			return err
+		})
+		if err != nil {
+			log.Printf("apply migration cho app %q: %v", m.AppCode, err)
+		}
+	}
+	return nil
+}
 
 // SyncEndpoints đồng bộ toàn bộ catalog endpoint khai báo trong code (RegisteredSpecs)
 // vào core.app_endpoints lúc server khởi động. Chỉ "hợp đồng" (method/path/mô tả/tham
