@@ -1,0 +1,188 @@
+import { useEffect, useState } from "react";
+import { Link } from "react-router-dom";
+import { api, ApiError } from "../lib/api";
+import { useAuth } from "../lib/auth";
+import type { AppSummary, CreateAppResult } from "../lib/types";
+import { Button, Card, ErrorBanner, Field, Input, Modal, StatusBadge } from "../components/ui";
+
+// SCR-03: Danh sách & Tạo App — quản lý Workspaces, khởi tạo PostgreSQL Schema độc lập.
+export default function Apps() {
+  const { user } = useAuth();
+  const [apps, setApps] = useState<AppSummary[] | null>(null);
+  const [error, setError] = useState<string | null>(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [created, setCreated] = useState<CreateAppResult | null>(null);
+
+  const load = () => {
+    api
+      .get<AppSummary[]>("/admin/apps")
+      .then(setApps)
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Không thể tải danh sách ứng dụng."));
+  };
+
+  useEffect(load, []);
+
+  return (
+    <div className="space-y-4">
+      <div className="flex items-center justify-between">
+        <div>
+          <h1 className="text-lg font-semibold text-slate-800">Danh sách Ứng dụng (Workspaces)</h1>
+          <p className="text-sm text-slate-500">Mỗi ứng dụng sở hữu một PostgreSQL Schema &amp; cặp khóa ký số riêng biệt.</p>
+        </div>
+        {user?.role === "super_admin" && <Button onClick={() => setShowCreate(true)}>+ Tạo Ứng dụng Mới</Button>}
+      </div>
+
+      <ErrorBanner message={error} />
+
+      <Card>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
+              <th className="py-2 font-medium">App Code</th>
+              <th className="py-2 font-medium">Tên ứng dụng</th>
+              <th className="py-2 font-medium">Schema DB</th>
+              <th className="py-2 font-medium">Store Identifiers</th>
+              <th className="py-2 font-medium">Trạng thái</th>
+              <th className="py-2 font-medium">API</th>
+              <th className="py-2 font-medium" />
+            </tr>
+          </thead>
+          <tbody>
+            {apps?.map((a) => (
+              <tr key={a.app_code} className="border-b border-slate-50">
+                <td className="py-2 font-mono text-xs">{a.app_code}</td>
+                <td className="py-2 font-medium">{a.app_name}</td>
+                <td className="py-2 font-mono text-xs text-slate-500">{a.schema_name}</td>
+                <td className="py-2 text-xs text-slate-500">
+                  {a.android_package && <div>Android: {a.android_package}</div>}
+                  {a.ios_bundle_id && <div>iOS: {a.ios_bundle_id}</div>}
+                </td>
+                <td className="py-2">
+                  <StatusBadge status={a.status} />
+                </td>
+                <td className="py-2">{a.endpoint_count}</td>
+                <td className="py-2 text-right">
+                  <div className="flex justify-end gap-3 text-xs font-medium">
+                    <Link to={`/apps/${a.app_code}/endpoints`} className="text-brand-600 hover:underline">
+                      API
+                    </Link>
+                    <Link to={`/apps/${a.app_code}/security`} className="text-brand-600 hover:underline">
+                      Bảo mật
+                    </Link>
+                  </div>
+                </td>
+              </tr>
+            ))}
+            {apps && apps.length === 0 && (
+              <tr>
+                <td colSpan={7} className="py-6 text-center text-slate-400">
+                  Chưa có ứng dụng nào được khởi tạo.
+                </td>
+              </tr>
+            )}
+          </tbody>
+        </table>
+      </Card>
+
+      {showCreate && (
+        <CreateAppModal
+          onClose={() => setShowCreate(false)}
+          onCreated={(result) => {
+            setShowCreate(false);
+            setCreated(result);
+            load();
+          }}
+        />
+      )}
+
+      {created && (
+        <Modal title="Khởi tạo thành công — Lưu lại khóa bí mật" onClose={() => setCreated(null)}>
+          <p className="mb-3 text-sm text-rose-600">{created.warning}</p>
+          <dl className="space-y-2 text-sm">
+            <div>
+              <dt className="text-xs font-medium text-slate-500">X-App-ID</dt>
+              <dd className="font-mono text-xs break-all">{created.app_id}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">X-App-Secret</dt>
+              <dd className="font-mono text-xs break-all">{created.app_secret}</dd>
+            </div>
+            <div>
+              <dt className="text-xs font-medium text-slate-500">Schema</dt>
+              <dd className="font-mono text-xs">{created.schema_name}</dd>
+            </div>
+          </dl>
+          <div className="mt-4 text-right">
+            <Button onClick={() => setCreated(null)}>Đã lưu lại, Đóng</Button>
+          </div>
+        </Modal>
+      )}
+    </div>
+  );
+}
+
+function CreateAppModal({ onClose, onCreated }: { onClose: () => void; onCreated: (r: CreateAppResult) => void }) {
+  const [appName, setAppName] = useState("");
+  const [appCode, setAppCode] = useState("");
+  const [android, setAndroid] = useState("");
+  const [ios, setIos] = useState("");
+  const [error, setError] = useState<string | null>(null);
+  const [loading, setLoading] = useState(false);
+
+  const submit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setError(null);
+    try {
+      const result = await api.post<CreateAppResult>("/admin/apps", {
+        app_name: appName,
+        app_code: appCode,
+        android_package: android,
+        ios_bundle_id: ios,
+      });
+      onCreated(result);
+    } catch (err) {
+      if (err instanceof ApiError) {
+        setError(err.fieldErrors.map((f) => `${f.field}: ${f.reason}`).join(" — ") || err.message);
+      } else {
+        setError("Không thể tạo ứng dụng.");
+      }
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  return (
+    <Modal title="Tạo Ứng dụng Mới" onClose={onClose}>
+      <form onSubmit={submit}>
+        <ErrorBanner message={error} />
+        <Field label="Tên ứng dụng">
+          <Input required value={appName} onChange={(e) => setAppName(e.target.value)} placeholder="Ứng dụng ZZZ" />
+        </Field>
+        <Field label="App Code (chữ thường, số, gạch dưới — 2-30 ký tự)">
+          <Input
+            required
+            value={appCode}
+            onChange={(e) => setAppCode(e.target.value.toLowerCase())}
+            placeholder="zzz"
+            pattern="^[a-z][a-z0-9_]{1,29}$"
+          />
+        </Field>
+        <Field label="Android Package Name (tùy chọn)">
+          <Input value={android} onChange={(e) => setAndroid(e.target.value)} placeholder="com.dev1002.zzz" />
+        </Field>
+        <Field label="iOS Bundle ID (tùy chọn)">
+          <Input value={ios} onChange={(e) => setIos(e.target.value)} placeholder="com.dev1002.zzz" />
+        </Field>
+        <div className="mt-4 flex justify-end gap-2">
+          <Button type="button" variant="secondary" onClick={onClose}>
+            Hủy
+          </Button>
+          <Button type="submit" disabled={loading}>
+            {loading ? "Đang khởi tạo..." : "Khởi tạo Workspace & Schema"}
+          </Button>
+        </div>
+      </form>
+    </Modal>
+  );
+}

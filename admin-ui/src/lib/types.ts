@@ -1,0 +1,143 @@
+export type Role = "super_admin" | "app_manager" | "developer";
+
+export interface AdminUser {
+  email: string;
+  full_name: string;
+  role: Role;
+  assigned_apps: string[] | null;
+}
+
+export interface LoginResponse {
+  access_token: string;
+  token_type: string;
+  expires_in: number;
+  user: AdminUser;
+}
+
+export interface AppSummary {
+  app_code: string;
+  app_name: string;
+  schema_name: string;
+  android_package: string;
+  ios_bundle_id: string;
+  status: "ACTIVE" | "MAINTENANCE" | "SUSPENDED";
+  endpoint_count: number;
+}
+
+export interface CreateAppResult {
+  app_code: string;
+  schema_name: string;
+  app_id: string;
+  app_secret: string;
+  warning: string;
+}
+
+export interface ParamSpec {
+  name: string;
+  in: "body" | "query" | "path" | "";
+  type: "string" | "number" | "boolean" | "object";
+  required: boolean;
+  enum?: string[];
+  min_length?: number;
+  max_length?: number;
+  description?: string;
+}
+
+export interface BusinessError {
+  code: string;
+  http_status: number;
+  message: string;
+}
+
+export interface ChangelogEntry {
+  version: string;
+  date: string;
+  note: string;
+}
+
+export interface EndpointRow {
+  endpoint_code: string;
+  http_method: string;
+  route_path: string;
+  description: string;
+  auth_level: "APP_SIGN" | "APP_SIGN_USER_JWT";
+  require_user_jwt: boolean;
+  is_enabled: boolean;
+  maintenance: boolean;
+}
+
+export interface EndpointDetail extends EndpointRow {
+  request_schema: ParamSpec[];
+  success_sample: unknown;
+  business_errors: BusinessError[];
+  changelog: ChangelogEntry[];
+}
+
+export interface SecurityInfo {
+  app_id: string;
+  app_secret_masked: string;
+  status: "ACTIVE" | "MAINTENANCE" | "SUSPENDED";
+  rate_limit_rpm: number;
+  secondary_secret_active: boolean;
+  secondary_secret_expires_at: string | null;
+}
+
+export interface OverviewData {
+  requests_24h: {
+    total: number;
+    failed: number;
+    success_rate: number;
+    avg_latency_ms: number;
+    p95_latency_ms: number;
+  };
+  apps: { total: number; active: number };
+  schemas: {
+    app_code: string;
+    app_name: string;
+    schema_name: string;
+    status: string;
+    size_bytes: number;
+  }[];
+  redis_used_memory: string;
+}
+
+export interface RequestLogRow {
+  id: number;
+  request_id: string;
+  app_code: string;
+  endpoint_code: string;
+  http_method: string;
+  route_path: string;
+  http_status: number;
+  error_code: string;
+  message: string;
+  client_ip: string;
+  created_at: string;
+}
+
+export interface AuditLogRow {
+  id: number;
+  admin_email: string;
+  action: string;
+  target_app_code: string;
+  payload: Record<string, unknown>;
+  created_at: string;
+}
+
+export interface SimulateResult {
+  request_headers: Record<string, string>;
+  debugger: {
+    body_sha256_hex: string;
+    canonical_string: string;
+    signature: string;
+  };
+  live_response?: {
+    http_status?: number;
+    request_id?: string;
+    body?: unknown;
+    error?: string;
+  };
+}
+
+export type ExportFormat = "md" | "postman" | "openapi";
+export type CredentialsMode = "masked" | "full";

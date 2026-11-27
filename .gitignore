@@ -1,0 +1,8 @@
+.env
+data/
+core-api/dev1002-api-core
+core-api/tmp/
+admin-ui/node_modules/
+admin-ui/dist/
+*.log
+.DS_Store
