@@ -13,6 +13,7 @@ import (
 	"dev1002-api-center/core-api/internal/database"
 	apperrors "dev1002-api-center/core-api/internal/errors"
 	"dev1002-api-center/core-api/internal/response"
+	"dev1002-api-center/core-api/internal/storage"
 )
 
 var appCodeRegex = regexp.MustCompile(`^[a-z][a-z0-9_]{1,29}$`)
@@ -134,6 +135,12 @@ func (h *Handlers) CreateApp(c *fiber.Ctx) error {
 
 	if err := h.Store.Refresh(c.Context(), appID); err != nil {
 		// Không chặn việc tạo app; cache sẽ tự nạp lại ở request kế tiếp.
+	}
+
+	// Tạo sẵn folder riêng của app trong bucket R2 dùng chung (best-effort — bỏ qua
+	// nếu hệ thống chưa cấu hình lưu trữ, không chặn việc tạo app).
+	if storageSet, err := h.Storage.Load(c.Context()); err == nil {
+		_ = storage.EnsureAppFolder(c.Context(), storageSet, req.AppCode)
 	}
 
 	h.auditLog(c, claimsFrom(c).Email, "CREATE_APP", req.AppCode, map[string]interface{}{

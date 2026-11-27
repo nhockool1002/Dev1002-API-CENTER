@@ -5,6 +5,7 @@ import { useAuth } from "../lib/auth";
 import type { EndpointDetail, EndpointRow, ParamSpec } from "../lib/types";
 import { Button, Card, ErrorBanner, Field, Input, Modal, Select } from "../components/ui";
 import ExportModal from "../components/ExportModal";
+import StorageFilesPanel from "../components/StorageFilesPanel";
 
 // SCR-04: Quản lý API Workspace — danh sách Endpoints, khai báo mới, bật/tắt nhanh,
 // và nút Export API Documents trên từng dòng + toàn bộ Workspace.
@@ -128,6 +129,8 @@ export default function Endpoints() {
           </tbody>
         </table>
       </Card>
+
+      <StorageFilesPanel appCode={appCode} />
 
       {(showCreate || editing) && (
         <EndpointFormModal

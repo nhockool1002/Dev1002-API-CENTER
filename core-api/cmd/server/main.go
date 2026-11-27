@@ -20,6 +20,7 @@ import (
 	"dev1002-api-center/core-api/internal/database"
 	"dev1002-api-center/core-api/internal/middleware"
 	"dev1002-api-center/core-api/internal/response"
+	"dev1002-api-center/core-api/internal/storage"
 	"dev1002-api-center/core-api/internal/workspaces"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
@@ -61,7 +62,8 @@ func main() {
 	store := workspaces.NewAppStore(db, rdb, enc)
 	registry := workspaces.NewRegistry()
 	issuer := adminauth.NewIssuer(cfg.AdminJWTSecret)
-	adminHandlers := admin.New(db, rdb, store, issuer, enc, cfg)
+	storageStore := storage.NewStore(db, enc)
+	adminHandlers := admin.New(db, rdb, store, issuer, enc, cfg, storageStore)
 
 	app := fiber.New(fiber.Config{
 		AppName:               "dev1002-api-center",

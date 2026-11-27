@@ -50,4 +50,11 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	// SCR-07: Nhật ký & Tra cứu Lỗi.
 	authed.Get("/logs/requests", h.RequestLogs)
 	authed.Get("/logs/audit", mw.RequireRole(adminauth.RoleSuperAdmin), h.AuditLogs)
+
+	// SCR-08: Cấu hình Lưu trữ (Cloudflare R2) — hệ thống dùng chung 1 bucket,
+	// mỗi ứng dụng sở hữu 1 folder/prefix riêng. Chỉ Super Admin được xem/sửa cấu hình kết nối.
+	authed.Get("/storage/settings", mw.RequireRole(adminauth.RoleSuperAdmin), h.GetStorageSettings)
+	authed.Put("/storage/settings", mw.RequireRole(adminauth.RoleSuperAdmin), h.UpdateStorageSettings)
+	authed.Post("/storage/test", mw.RequireRole(adminauth.RoleSuperAdmin), h.TestStorageConnection)
+	authed.Get("/apps/:app_code/storage/files", mw.RequireAppScope(), h.ListAppStorageFiles)
 }

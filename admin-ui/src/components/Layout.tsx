@@ -8,6 +8,8 @@ const navItems = [
   { to: "/logs", label: "Nhật ký & Tra cứu Lỗi", code: "SCR-07" },
 ];
 
+const superAdminNavItems = [{ to: "/settings/storage", label: "Cấu hình Lưu trữ (R2)", code: "SCR-08" }];
+
 const roleLabel: Record<string, string> = {
   super_admin: "Super Admin",
   app_manager: "App Manager",
@@ -42,6 +44,25 @@ export default function Layout() {
               <span className="text-[10px] font-mono text-slate-400">{item.code}</span>
             </NavLink>
           ))}
+          {user?.role === "super_admin" && (
+            <>
+              <div className="mt-3 mb-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Hệ thống</div>
+              {superAdminNavItems.map((item) => (
+                <NavLink
+                  key={item.to}
+                  to={item.to}
+                  className={({ isActive }) =>
+                    `flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
+                      isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
+                    }`
+                  }
+                >
+                  <span>{item.label}</span>
+                  <span className="text-[10px] font-mono text-slate-400">{item.code}</span>
+                </NavLink>
+              ))}
+            </>
+          )}
         </nav>
         <div className="border-t border-slate-200 p-3">
           <div className="truncate text-xs text-slate-500">{user?.email}</div>

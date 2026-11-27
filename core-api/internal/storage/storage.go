@@ -1,0 +1,231 @@
+// Package storage quản lý kết nối Cloudflare R2 (S3-compatible) dùng chung cho
+// toàn hệ thống. Mỗi ứng dụng (app_code) sở hữu một folder/prefix riêng bên trong
+// cùng một bucket — cô lập ở tầng lưu trữ file, song song với cô lập PostgreSQL Schema.
+package storage
+
+import (
+	"context"
+	"errors"
+	"fmt"
+	"strings"
+	"time"
+
+	"github.com/aws/aws-sdk-go-v2/aws"
+	awsconfig "github.com/aws/aws-sdk-go-v2/config"
+	"github.com/aws/aws-sdk-go-v2/credentials"
+	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/jackc/pgx/v5"
+
+	"dev1002-api-center/core-api/internal/cryptoutil"
+	"dev1002-api-center/core-api/internal/database"
+)
+
+// Settings là cấu hình R2 đã giải mã, sẵn sàng dùng để dựng S3 Client.
+type Settings struct {
+	Provider        string
+	AccountID       string
+	AccessKeyID     string
+	SecretAccessKey string
+	Bucket          string
+	PublicBaseURL   string
+	UpdatedBy       string
+	UpdatedAt       time.Time
+}
+
+// Masked trả về bản sao ẩn Secret Access Key, dùng để hiển thị trên Admin Dashboard.
+func (s Settings) Masked() map[string]interface{} {
+	masked := "••••••••••••"
+	if s.SecretAccessKey == "" {
+		masked = ""
+	}
+	return map[string]interface{}{
+		"provider":          s.Provider,
+		"account_id":        s.AccountID,
+		"access_key_id":     s.AccessKeyID,
+		"secret_configured": s.SecretAccessKey != "",
+		"secret_masked":     masked,
+		"bucket":            s.Bucket,
+		"public_base_url":   s.PublicBaseURL,
+		"updated_by":        s.UpdatedBy,
+		"updated_at":        s.UpdatedAt,
+		"endpoint":          Endpoint(s.AccountID),
+	}
+}
+
+func Endpoint(accountID string) string {
+	return fmt.Sprintf("https://%s.r2.cloudflarestorage.com", accountID)
+}
+
+var ErrNotConfigured = errors.New("storage not configured")
+
+type Store struct {
+	db  *database.DB
+	enc *cryptoutil.Encryptor
+}
+
+func NewStore(db *database.DB, enc *cryptoutil.Encryptor) *Store {
+	return &Store{db: db, enc: enc}
+}
+
+// Load đọc cấu hình R2 hiện tại (đã giải mã secret). Trả ErrNotConfigured nếu chưa thiết lập.
+func (s *Store) Load(ctx context.Context) (*Settings, error) {
+	row := s.db.Pool.QueryRow(ctx, `
+		SELECT provider, account_id, access_key_id, secret_access_key, bucket,
+		       COALESCE(public_base_url,''), COALESCE(updated_by,''), updated_at
+		FROM core.storage_settings WHERE id = 1`)
+
+	var out Settings
+	var encSecret string
+	if err := row.Scan(&out.Provider, &out.AccountID, &out.AccessKeyID, &encSecret, &out.Bucket,
+		&out.PublicBaseURL, &out.UpdatedBy, &out.UpdatedAt); err != nil {
+		if errors.Is(err, pgx.ErrNoRows) {
+			return nil, ErrNotConfigured
+		}
+		return nil, fmt.Errorf("query storage_settings: %w", err)
+	}
+	plain, err := s.enc.Decrypt(encSecret)
+	if err != nil {
+		return nil, fmt.Errorf("decrypt secret_access_key: %w", err)
+	}
+	out.SecretAccessKey = plain
+	return &out, nil
+}
+
+// SaveInput là dữ liệu nhận từ Admin Dashboard. SecretAccessKey rỗng nghĩa là
+// "giữ nguyên khóa cũ" (không bắt admin nhập lại secret mỗi lần chỉnh sửa trường khác).
+type SaveInput struct {
+	AccountID       string
+	AccessKeyID     string
+	SecretAccessKey string
+	Bucket          string
+	PublicBaseURL   string
+	UpdatedBy       string
+}
+
+func (s *Store) Save(ctx context.Context, in SaveInput) error {
+	encSecret := ""
+	if in.SecretAccessKey != "" {
+		enc, err := s.enc.Encrypt(in.SecretAccessKey)
+		if err != nil {
+			return fmt.Errorf("encrypt secret_access_key: %w", err)
+		}
+		encSecret = enc
+	}
+
+	var cmd string
+	var args []interface{}
+	if encSecret == "" {
+		// Giữ nguyên secret_access_key hiện có (yêu cầu đã có cấu hình từ trước).
+		cmd = `
+			UPDATE core.storage_settings SET
+				provider = 'r2', account_id = $1, access_key_id = $2, bucket = $3,
+				public_base_url = NULLIF($4,''), updated_by = $5, updated_at = NOW()
+			WHERE id = 1`
+		args = []interface{}{in.AccountID, in.AccessKeyID, in.Bucket, in.PublicBaseURL, in.UpdatedBy}
+	} else {
+		cmd = `
+			INSERT INTO core.storage_settings (id, provider, account_id, access_key_id, secret_access_key, bucket, public_base_url, updated_by)
+			VALUES (1, 'r2', $1, $2, $3, $4, NULLIF($5,''), $6)
+			ON CONFLICT (id) DO UPDATE SET
+				provider = 'r2', account_id = $1, access_key_id = $2, secret_access_key = $3,
+				bucket = $4, public_base_url = NULLIF($5,''), updated_by = $6, updated_at = NOW()`
+		args = []interface{}{in.AccountID, in.AccessKeyID, encSecret, in.Bucket, in.PublicBaseURL, in.UpdatedBy}
+	}
+
+	tag, err := s.db.Pool.Exec(ctx, cmd, args...)
+	if err != nil {
+		return fmt.Errorf("save storage_settings: %w", err)
+	}
+	if encSecret == "" && tag.RowsAffected() == 0 {
+		return ErrNotConfigured
+	}
+	return nil
+}
+
+// NewClient dựng S3 Client (AWS SDK v2) trỏ vào endpoint R2 theo account_id.
+func NewClient(ctx context.Context, set *Settings) (*s3.Client, error) {
+	cfg, err := awsconfig.LoadDefaultConfig(ctx,
+		awsconfig.WithRegion("auto"),
+		awsconfig.WithCredentialsProvider(credentials.NewStaticCredentialsProvider(set.AccessKeyID, set.SecretAccessKey, "")),
+	)
+	if err != nil {
+		return nil, fmt.Errorf("load aws config: %w", err)
+	}
+	endpoint := Endpoint(set.AccountID)
+	client := s3.NewFromConfig(cfg, func(o *s3.Options) {
+		o.BaseEndpoint = aws.String(endpoint)
+		o.UsePathStyle = true
+	})
+	return client, nil
+}
+
+// TestConnection xác minh bucket tồn tại và khóa truy cập hợp lệ (HeadBucket thật).
+func TestConnection(ctx context.Context, set *Settings) error {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return err
+	}
+	ctx, cancel := context.WithTimeout(ctx, 10*time.Second)
+	defer cancel()
+	_, err = client.HeadBucket(ctx, &s3.HeadBucketInput{Bucket: aws.String(set.Bucket)})
+	if err != nil {
+		return fmt.Errorf("không truy cập được bucket %q: %w", set.Bucket, err)
+	}
+	return nil
+}
+
+// AppFolderPrefix trả về tiền tố (folder ảo) riêng của một ứng dụng bên trong bucket dùng chung.
+func AppFolderPrefix(appCode string) string {
+	return appCode + "/"
+}
+
+// EnsureAppFolder tạo 1 object rỗng {app_code}/.keep để folder hiển thị ngay trong R2
+// Dashboard dù chưa có file nào (S3/R2 không có khái niệm "folder" thật sự).
+func EnsureAppFolder(ctx context.Context, set *Settings, appCode string) error {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return err
+	}
+	key := AppFolderPrefix(appCode) + ".keep"
+	_, err = client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+		Body:   strings.NewReader(""),
+	})
+	return err
+}
+
+type ObjectInfo struct {
+	Key          string    `json:"key"`
+	SizeBytes    int64     `json:"size_bytes"`
+	LastModified time.Time `json:"last_modified"`
+}
+
+// ListAppFiles liệt kê tối đa 500 object nằm trong folder riêng của app_code.
+func ListAppFiles(ctx context.Context, set *Settings, appCode string) ([]ObjectInfo, error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return nil, err
+	}
+	out, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+		Bucket:  aws.String(set.Bucket),
+		Prefix:  aws.String(AppFolderPrefix(appCode)),
+		MaxKeys: aws.Int32(500),
+	})
+	if err != nil {
+		return nil, fmt.Errorf("list objects: %w", err)
+	}
+	items := make([]ObjectInfo, 0, len(out.Contents))
+	for _, obj := range out.Contents {
+		key := aws.ToString(obj.Key)
+		if strings.HasSuffix(key, "/.keep") {
+			continue
+		}
+		items = append(items, ObjectInfo{
+			Key:          key,
+			SizeBytes:    aws.ToInt64(obj.Size),
+			LastModified: aws.ToTime(obj.LastModified),
+		})
+	}
+	return items, nil
+}

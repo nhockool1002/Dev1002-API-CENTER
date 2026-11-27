@@ -10,20 +10,22 @@ import (
 	"dev1002-api-center/core-api/internal/config"
 	"dev1002-api-center/core-api/internal/cryptoutil"
 	"dev1002-api-center/core-api/internal/database"
+	"dev1002-api-center/core-api/internal/storage"
 	"dev1002-api-center/core-api/internal/workspaces"
 )
 
 type Handlers struct {
-	DB     *database.DB
-	Redis  *redis.Client
-	Store  *workspaces.AppStore
-	Issuer *adminauth.Issuer
-	Enc    *cryptoutil.Encryptor
-	Cfg    *config.Config
+	DB      *database.DB
+	Redis   *redis.Client
+	Store   *workspaces.AppStore
+	Issuer  *adminauth.Issuer
+	Enc     *cryptoutil.Encryptor
+	Cfg     *config.Config
+	Storage *storage.Store
 }
 
-func New(db *database.DB, rdb *redis.Client, store *workspaces.AppStore, issuer *adminauth.Issuer, enc *cryptoutil.Encryptor, cfg *config.Config) *Handlers {
-	return &Handlers{DB: db, Redis: rdb, Store: store, Issuer: issuer, Enc: enc, Cfg: cfg}
+func New(db *database.DB, rdb *redis.Client, store *workspaces.AppStore, issuer *adminauth.Issuer, enc *cryptoutil.Encryptor, cfg *config.Config, storageStore *storage.Store) *Handlers {
+	return &Handlers{DB: db, Redis: rdb, Store: store, Issuer: issuer, Enc: enc, Cfg: cfg, Storage: storageStore}
 }
 
 func claimsFrom(c *fiber.Ctx) *adminauth.Claims {

@@ -9,6 +9,7 @@ import Logs from "./pages/Logs";
 import Overview from "./pages/Overview";
 import Security from "./pages/Security";
 import Simulator from "./pages/Simulator";
+import Storage from "./pages/Storage";
 
 export default function App() {
   return (
@@ -28,6 +29,7 @@ export default function App() {
           <Route path="/apps/:appCode/security" element={<Security />} />
           <Route path="/tools/simulator" element={<Simulator />} />
           <Route path="/logs" element={<Logs />} />
+          <Route path="/settings/storage" element={<Storage />} />
         </Route>
         <Route path="*" element={<Navigate to="/overview" replace />} />
       </Routes>
