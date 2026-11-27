@@ -1,4 +1,5 @@
 .env
+.env.bak
 data/
 core-api/dev1002-api-core
 core-api/tmp/
