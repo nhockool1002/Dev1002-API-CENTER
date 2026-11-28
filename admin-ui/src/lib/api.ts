@@ -77,6 +77,7 @@ export const api = {
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
   download: (path: string, body?: unknown) => request<{ blob: Blob; filename: string }>("POST", path, body ?? {}, { blob: true }),
+  downloadGet: (path: string) => request<{ blob: Blob; filename: string }>("GET", path, undefined, { blob: true }),
 };
 
 export function triggerDownload(blob: Blob, filename: string) {

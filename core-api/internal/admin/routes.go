@@ -37,6 +37,9 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Post("/apps/:app_code/endpoints/:endpoint_code/export", mw.RequireAppScope(), h.ExportEndpoint)
 	authed.Post("/apps/:app_code/export", mw.RequireAppScope(), h.ExportWorkspace)
 
+	// Order Format: App tải mẫu yêu cầu đặt hàng API mới, điền rồi gửi cho đội dev cài đặt.
+	authed.Get("/apps/:app_code/order-format", mw.RequireAppScope(), h.DownloadOrderFormTemplate)
+
 	// SCR-05: Bảo mật & Chữ ký App — chỉ Super Admin / App Manager (xem Ma trận RBAC).
 	security := authed.Group("/apps/:app_code/security", mw.RequireAppScope())
 	security.Get("/", h.GetSecurity)

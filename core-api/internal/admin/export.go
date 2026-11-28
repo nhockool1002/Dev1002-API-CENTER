@@ -235,6 +235,23 @@ func (h *Handlers) ExportWorkspace(c *fiber.Ctx) error {
 	return c.Send(content)
 }
 
+// DownloadOrderFormTemplate — SCR-04: nút "Tải Order Format API Mới". Trả về 1 file
+// Markdown mẫu (rỗng, sẵn điền) để App điền thông tin API muốn đặt hàng, rồi gửi lại cho
+// đội dev1002-api-center cài đặt (workspaces.RegisterEndpoint) đúng theo yêu cầu.
+func (h *Handlers) DownloadOrderFormTemplate(c *fiber.Ctx) error {
+	appCode := c.Params("app_code")
+	a, err := h.loadApp(c, appCode)
+	if err != nil {
+		return response.Fail(c, apperrors.ErrNotFound)
+	}
+
+	content := docexport.OrderFormTemplate(a.appCode, a.appName, h.Cfg.PublicAPIBaseURL)
+
+	c.Set(fiber.HeaderContentType, "text/markdown")
+	c.Set(fiber.HeaderContentDisposition, "attachment; filename=\""+appCode+"_order_format.md\"")
+	return c.Send(content)
+}
+
 func renderDoc(format, appName string, docs []docexport.EndpointDoc) (content []byte, contentType, ext string) {
 	contentType, ext = contentTypeAndExt(format)
 	switch format {

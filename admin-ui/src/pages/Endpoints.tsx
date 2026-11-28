@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { useParams } from "react-router-dom";
-import { api, ApiError } from "../lib/api";
+import { api, ApiError, triggerDownload } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { EndpointDetail, EndpointRow } from "../lib/types";
 import { Button, Card, ErrorBanner, Input, Modal } from "../components/ui";
@@ -40,6 +40,15 @@ export default function Endpoints() {
     (r) => r.endpoint_code.toLowerCase().includes(search.toLowerCase()) || r.route_path.toLowerCase().includes(search.toLowerCase()),
   );
 
+  const downloadOrderFormat = async () => {
+    try {
+      const { blob, filename } = await api.downloadGet(`/admin/apps/${appCode}/order-format`);
+      triggerDownload(blob, filename);
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không thể tải Order Format.");
+    }
+  };
+
   return (
     <div className="space-y-4">
       <div className="flex items-center justify-between">
@@ -51,9 +60,14 @@ export default function Endpoints() {
             Danh sách API Endpoints khai báo trong code của ứng dụng này — xuất hiện tự động, không khai báo thủ công.
           </p>
         </div>
-        <Button variant="secondary" onClick={() => setExportTarget({})}>
-          Export Toàn Bộ Workspace
-        </Button>
+        <div className="flex gap-2">
+          <Button variant="secondary" onClick={downloadOrderFormat}>
+            Tải Order Format API Mới
+          </Button>
+          <Button variant="secondary" onClick={() => setExportTarget({})}>
+            Export Toàn Bộ Workspace
+          </Button>
+        </div>
       </div>
 
       <ErrorBanner message={error} />
