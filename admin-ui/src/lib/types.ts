@@ -64,6 +64,8 @@ export interface EndpointRow {
   require_user_jwt: boolean;
   is_enabled: boolean;
   maintenance: boolean;
+  raw_body: boolean;
+  raw_response: boolean;
 }
 
 export interface EndpointDetail extends EndpointRow {

@@ -30,6 +30,13 @@ type EndpointDoc struct {
 	AppSecretDisplay  string // placeholder "<YOUR_APP_SECRET>" (masked) hoặc giá trị thật (full)
 	CredentialsIsFull bool
 
+	// RawBody: true nghĩa là Request Body là file nhị phân thuần (application/octet-stream),
+	// KHÔNG phải JSON — Phần 4 sẽ mô tả theo đúng dạng này thay vì bảng tham số JSON.
+	RawBody bool
+	// RawResponse: true nghĩa là Response thành công là file nhị phân thuần, không bọc
+	// envelope JSON chuẩn — Phần 5 sẽ mô tả Content-Type/Header thay vì mẫu JSON "data".
+	RawResponse bool
+
 	Params         []workspaces.ParamSpec
 	SuccessSample  json.RawMessage
 	BusinessErrors []workspaces.BusinessError

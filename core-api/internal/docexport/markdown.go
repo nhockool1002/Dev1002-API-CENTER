@@ -44,20 +44,31 @@ func Markdown(d EndpointDoc) []byte {
 	if d.AuthLevel == "APP_SIGN_USER_JWT" {
 		b.WriteString(", `Authorization`")
 	}
-	b.WriteString(".\n\n")
+	b.WriteString(".\n")
+	if d.RawBody {
+		b.WriteString("- ⚠️ `Content-Type` của request này phải là `application/octet-stream` (file nhị phân thuần), **không phải** `application/json`.\n")
+	}
+	b.WriteString("\n")
 
 	// Phần 3: Quy tắc Ký số HMAC-SHA256 & Code mẫu
 	b.WriteString("## Phần 3. Quy tắc Ký số HMAC-SHA256 & Code mẫu\n\n")
 	b.WriteString("Canonical String (6 dòng, phân tách bằng `\\n`):\n\n")
 	b.WriteString("```\n{HTTP_METHOD}\\n{REQUEST_PATH}\\n{SORTED_QUERY_STRING}\\n{X-TIMESTAMP}\\n{X-NONCE}\\n{SHA256_HEX_OF_RAW_BODY}\n```\n\n")
 	fmt.Fprintf(&b, "`X-Signature = HexEncode(HMAC_SHA256(key = app_secret, data = CanonicalString))`.\n\n")
+	if d.RawBody {
+		b.WriteString("⚠️ **Lưu ý khi Request Body là file nhị phân:** `SHA256_HEX_OF_RAW_BODY` ở trên tính trên đúng " +
+			"byte thô của file (không phải JSON, không base64) — hash nguyên văn nội dung file rồi mới ghép vào Canonical String.\n\n")
+	}
 	b.WriteString(curlSample(d))
 	b.WriteString(kotlinSample(d))
 	b.WriteString(swiftSample(d))
 
 	// Phần 4: Đặc tả Tham số Đầu vào
 	b.WriteString("## Phần 4. Đặc tả Tham số Đầu vào (Parameters)\n\n")
-	if len(d.Params) == 0 {
+	if d.RawBody {
+		b.WriteString("**Request Body là file nhị phân thuần** — gửi thẳng nội dung file (VD: `.zip`, `.kapibackup`...) " +
+			"làm toàn bộ request body, **không bọc trong JSON, không base64**. Header `Content-Type: application/octet-stream`.\n\n")
+	} else if len(d.Params) == 0 {
 		b.WriteString("_Endpoint này không yêu cầu tham số đầu vào._\n\n")
 	} else {
 		b.WriteString("| Tên trường | Vị trí | Kiểu | Bắt buộc | Validate | Mô tả |\n|---|---|---|---|---|---|\n")
@@ -79,19 +90,26 @@ func Markdown(d EndpointDoc) []byte {
 
 	// Phần 5: Dữ liệu Trả về Thành công
 	b.WriteString("## Phần 5. Đặc tả Dữ liệu Trả về Thành công (Success)\n\n")
-	b.WriteString("```json\n")
-	if len(d.SuccessSample) > 0 {
-		var pretty interface{}
-		if json.Unmarshal(d.SuccessSample, &pretty) == nil {
-			if out, err := json.MarshalIndent(buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", pretty), "", "  "); err == nil {
-				b.Write(out)
-			}
-		}
+	if d.RawResponse {
+		b.WriteString("**Response Body là file nhị phân thuần** (`Content-Type: application/octet-stream`) — " +
+			"chính là nội dung file, không bọc trong envelope JSON chuẩn như các API khác. " +
+			"Xem **Mô tả nghiệp vụ** (Phần 1) và **Lịch sử Thay đổi** (Phần 7) để biết chi tiết header riêng " +
+			"(VD: thời điểm cập nhật) và mã trạng thái dùng cho các trường hợp đặc biệt (VD: chưa có dữ liệu).\n\n")
 	} else {
-		out, _ := json.MarshalIndent(buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", map[string]interface{}{}), "", "  ")
-		b.Write(out)
+		b.WriteString("```json\n")
+		if len(d.SuccessSample) > 0 {
+			var pretty interface{}
+			if json.Unmarshal(d.SuccessSample, &pretty) == nil {
+				if out, err := json.MarshalIndent(buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", pretty), "", "  "); err == nil {
+					b.Write(out)
+				}
+			}
+		} else {
+			out, _ := json.MarshalIndent(buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", map[string]interface{}{}), "", "  ")
+			b.Write(out)
+		}
+		b.WriteString("\n```\n\n")
 	}
-	b.WriteString("\n```\n\n")
 
 	// Phần 6: Danh mục Mã lỗi & Response Thất bại
 	b.WriteString("## Phần 6. Danh mục Mã lỗi & Response Thất bại\n\n")
@@ -152,6 +170,22 @@ func buildEnvelope(success bool, code, message string, data interface{}) map[str
 }
 
 func curlSample(d EndpointDoc) string {
+	if d.RawBody {
+		return fmt.Sprintf(`**cURL:**
+`+"```"+`bash
+curl -X %s "%s" \
+  -H "Content-Type: application/octet-stream" \
+  -H "X-App-ID: %s" \
+  -H "X-Timestamp: $(date +%%s)" \
+  -H "X-Nonce: $(uuidgen)" \
+  -H "X-Platform: android" \
+  -H "X-App-Version: 1.0.0" \
+  -H "X-Signature: <TÍNH_THEO_CÔNG_THỨC_PHẦN_3, hash trên byte thô của --data-binary>" \
+  --data-binary @duong_dan_file_can_gui
+`+"```"+`
+
+`, d.HTTPMethod, d.FullURL(), d.AppID)
+	}
 	return fmt.Sprintf(`**cURL:**
 `+"```"+`bash
 curl -X %s "%s" \

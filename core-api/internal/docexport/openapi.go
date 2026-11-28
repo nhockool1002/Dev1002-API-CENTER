@@ -78,14 +78,24 @@ func buildOperation(d EndpointDoc) map[string]interface{} {
 		_ = json.Unmarshal(d.SuccessSample, &successExample)
 	}
 
+	var successContent map[string]interface{}
+	if d.RawResponse {
+		successContent = map[string]interface{}{
+			"application/octet-stream": map[string]interface{}{
+				"schema": map[string]interface{}{"type": "string", "format": "binary"},
+			},
+		}
+	} else {
+		successContent = map[string]interface{}{
+			"application/json": map[string]interface{}{
+				"example": buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", successExample),
+			},
+		}
+	}
 	responses := map[string]interface{}{
 		"200": map[string]interface{}{
 			"description": "Thành công",
-			"content": map[string]interface{}{
-				"application/json": map[string]interface{}{
-					"example": buildEnvelope(true, "SUCCESS", "Yêu cầu được xử lý thành công.", successExample),
-				},
-			},
+			"content":     successContent,
 		},
 	}
 	for _, e := range centralErrorCatalog {
@@ -100,9 +110,15 @@ func buildOperation(d EndpointDoc) map[string]interface{} {
 		}
 	}
 
-	requestBody := map[string]interface{}{
-		"required": true,
-		"content": map[string]interface{}{
+	var requestContent map[string]interface{}
+	if d.RawBody {
+		requestContent = map[string]interface{}{
+			"application/octet-stream": map[string]interface{}{
+				"schema": map[string]interface{}{"type": "string", "format": "binary"},
+			},
+		}
+	} else {
+		requestContent = map[string]interface{}{
 			"application/json": map[string]interface{}{
 				"schema": map[string]interface{}{
 					"type":       "object",
@@ -110,7 +126,11 @@ func buildOperation(d EndpointDoc) map[string]interface{} {
 					"required":   required,
 				},
 			},
-		},
+		}
+	}
+	requestBody := map[string]interface{}{
+		"required": true,
+		"content":  requestContent,
 	}
 
 	operation := map[string]interface{}{

@@ -49,6 +49,8 @@ type EndpointMeta struct {
 	RequireUserJWT bool             `json:"require_user_jwt"`
 	IsEnabled      bool             `json:"is_enabled"`
 	Maintenance    bool             `json:"maintenance"`
+	RawBody        bool             `json:"raw_body"`
+	RawResponse    bool             `json:"raw_response"`
 	RequestSchema  []ParamSpec      `json:"request_schema"`
 	SuccessSample  json.RawMessage  `json:"success_sample,omitempty"`
 	BusinessErrors []BusinessError  `json:"business_errors"`
@@ -73,7 +75,7 @@ func (s *AppStore) GetEndpoint(ctx context.Context, appID, method, path string) 
 
 	row := s.db.Pool.QueryRow(ctx, `
 		SELECT e.id, e.app_id, e.endpoint_code, e.http_method, e.route_path, COALESCE(e.description, ''),
-		       e.auth_level, e.require_user_jwt, e.is_enabled, e.maintenance,
+		       e.auth_level, e.require_user_jwt, e.is_enabled, e.maintenance, e.raw_body, e.raw_response,
 		       e.request_schema, e.success_sample, e.business_errors, e.changelog
 		FROM core.app_endpoints e
 		JOIN core.apps a ON a.id = e.app_id
@@ -82,7 +84,7 @@ func (s *AppStore) GetEndpoint(ctx context.Context, appID, method, path string) 
 	var m EndpointMeta
 	var reqSchema, successSample, bizErrors, changelog []byte
 	if err := row.Scan(&m.ID, &m.AppID, &m.EndpointCode, &m.HTTPMethod, &m.RoutePath, &m.Description,
-		&m.AuthLevel, &m.RequireUserJWT, &m.IsEnabled, &m.Maintenance,
+		&m.AuthLevel, &m.RequireUserJWT, &m.IsEnabled, &m.Maintenance, &m.RawBody, &m.RawResponse,
 		&reqSchema, &successSample, &bizErrors, &changelog); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, ErrEndpointNotFound

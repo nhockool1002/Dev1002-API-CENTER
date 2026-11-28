@@ -42,23 +42,24 @@ func (h *Handlers) loadApp(c *fiber.Ctx, appCode string) (*appRow, error) {
 
 type endpointRow struct {
 	endpointCode, httpMethod, routePath, description, authLevel string
+	rawBody, rawResponse                                        bool
 	requestSchema, successSample, businessErrors, changelog     []byte
 }
 
 func (h *Handlers) loadEndpoint(c *fiber.Ctx, appID, endpointCode string) (*endpointRow, error) {
 	var e endpointRow
 	err := h.DB.Pool.QueryRow(c.Context(), `
-		SELECT endpoint_code, http_method, route_path, COALESCE(description,''), auth_level,
+		SELECT endpoint_code, http_method, route_path, COALESCE(description,''), auth_level, raw_body, raw_response,
 		       request_schema, COALESCE(success_sample,'null'), business_errors, changelog
 		FROM core.app_endpoints WHERE app_id = $1 AND endpoint_code = $2`, appID, endpointCode).
-		Scan(&e.endpointCode, &e.httpMethod, &e.routePath, &e.description, &e.authLevel,
+		Scan(&e.endpointCode, &e.httpMethod, &e.routePath, &e.description, &e.authLevel, &e.rawBody, &e.rawResponse,
 			&e.requestSchema, &e.successSample, &e.businessErrors, &e.changelog)
 	return &e, err
 }
 
 func (h *Handlers) loadAllEndpoints(c *fiber.Ctx, appID string) ([]*endpointRow, error) {
 	rows, err := h.DB.Pool.Query(c.Context(), `
-		SELECT endpoint_code, http_method, route_path, COALESCE(description,''), auth_level,
+		SELECT endpoint_code, http_method, route_path, COALESCE(description,''), auth_level, raw_body, raw_response,
 		       request_schema, COALESCE(success_sample,'null'), business_errors, changelog
 		FROM core.app_endpoints WHERE app_id = $1 ORDER BY endpoint_code`, appID)
 	if err != nil {
@@ -68,7 +69,7 @@ func (h *Handlers) loadAllEndpoints(c *fiber.Ctx, appID string) ([]*endpointRow,
 	var list []*endpointRow
 	for rows.Next() {
 		var e endpointRow
-		if err := rows.Scan(&e.endpointCode, &e.httpMethod, &e.routePath, &e.description, &e.authLevel,
+		if err := rows.Scan(&e.endpointCode, &e.httpMethod, &e.routePath, &e.description, &e.authLevel, &e.rawBody, &e.rawResponse,
 			&e.requestSchema, &e.successSample, &e.businessErrors, &e.changelog); err != nil {
 			return nil, err
 		}
@@ -111,6 +112,8 @@ func (h *Handlers) buildEndpointDoc(c *fiber.Ctx, a *appRow, e *endpointRow, ful
 		AppID:             a.publicAppID,
 		AppSecretDisplay:  secretDisplay,
 		CredentialsIsFull: full,
+		RawBody:           e.rawBody,
+		RawResponse:       e.rawResponse,
 		Params:            params,
 		SuccessSample:     e.successSample,
 		BusinessErrors:    bizErrors,

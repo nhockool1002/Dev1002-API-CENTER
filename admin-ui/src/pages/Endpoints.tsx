@@ -100,6 +100,11 @@ export default function Endpoints() {
                     {r.route_path}
                   </div>
                   <div className="text-xs text-slate-400">{r.description}</div>
+                  {(r.raw_body || r.raw_response) && (
+                    <span className="mt-1 inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                      {r.raw_body && r.raw_response ? "Binary Request/Response" : r.raw_body ? "Binary Request" : "Binary Response"}
+                    </span>
+                  )}
                 </td>
                 <td className="py-2 text-xs">{r.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</td>
                 <td className="py-2">

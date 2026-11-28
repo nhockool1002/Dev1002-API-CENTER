@@ -218,17 +218,25 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 			c.Locals("user_id", userID)
 		}
 
+		// raw_body: endpoint nhận file nhị phân thuần (Content-Type: application/octet-stream),
+		// không phải JSON — bỏ qua parse/validate JSON, Handler tự đọc c.Body() lấy byte thô.
+		// Chữ ký HMAC đã tính trên đúng byte thô này ở bước SignatureAntiReplay phía trên,
+		// không phụ thuộc endpoint có raw_body hay không.
 		var body map[string]interface{}
-		if len(c.Body()) > 0 {
-			if err := json.Unmarshal(c.Body(), &body); err != nil {
-				return response.Fail(c, apperrors.ErrInvalidJSON)
-			}
-		} else {
+		if ep.RawBody {
 			body = map[string]interface{}{}
-		}
+		} else {
+			if len(c.Body()) > 0 {
+				if err := json.Unmarshal(c.Body(), &body); err != nil {
+					return response.Fail(c, apperrors.ErrInvalidJSON)
+				}
+			} else {
+				body = map[string]interface{}{}
+			}
 
-		if fieldErrs := workspaces.ValidateBody(ep.RequestSchema, body); len(fieldErrs) > 0 {
-			return response.Fail(c, apperrors.ErrInvalidParameters, fieldErrs...)
+			if fieldErrs := workspaces.ValidateBody(ep.RequestSchema, body); len(fieldErrs) > 0 {
+				return response.Fail(c, apperrors.ErrInvalidParameters, fieldErrs...)
+			}
 		}
 
 		handler := registry.Lookup(meta.AppCode, ep.EndpointCode)
@@ -252,6 +260,11 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 			return response.Fail(c, apperrors.ErrInternal)
 		}
 
+		// raw_response: Handler đã tự ghi response (c.Send/c.Status/c.Set header) với dữ liệu
+		// nhị phân thuần — không bọc lại trong envelope JSON chuẩn như mọi endpoint khác.
+		if ep.RawResponse {
+			return nil
+		}
 		return response.Success(c, "Yêu cầu được xử lý thành công.", data)
 	}
 }

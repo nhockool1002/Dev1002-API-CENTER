@@ -64,21 +64,23 @@ func syncOne(ctx context.Context, db *database.DB, spec EndpointSpec) error {
 	_, err = db.Pool.Exec(ctx, `
 		INSERT INTO core.app_endpoints
 			(app_id, endpoint_code, http_method, route_path, description, auth_level, require_user_jwt,
-			 is_enabled, maintenance, request_schema, success_sample, business_errors, changelog)
-		VALUES ($1,$2,$3,$4,$5,$6,$7, true, false, $8,$9,$10,$11)
+			 is_enabled, maintenance, raw_body, raw_response, request_schema, success_sample, business_errors, changelog)
+		VALUES ($1,$2,$3,$4,$5,$6,$7, true, false, $8,$9, $10,$11,$12,$13)
 		ON CONFLICT (app_id, endpoint_code) DO UPDATE SET
 			http_method = EXCLUDED.http_method,
 			route_path = EXCLUDED.route_path,
 			description = EXCLUDED.description,
 			auth_level = EXCLUDED.auth_level,
 			require_user_jwt = EXCLUDED.require_user_jwt,
+			raw_body = EXCLUDED.raw_body,
+			raw_response = EXCLUDED.raw_response,
 			request_schema = EXCLUDED.request_schema,
 			success_sample = EXCLUDED.success_sample,
 			business_errors = EXCLUDED.business_errors,
 			changelog = EXCLUDED.changelog,
 			updated_at = NOW()`,
 		appUUID, spec.EndpointCode, spec.HTTPMethod, spec.RoutePath, spec.Description, authLevel, spec.RequireUserJWT,
-		requestSchema, successSample, businessErrors, changelog)
+		spec.RawBody, spec.RawResponse, requestSchema, successSample, businessErrors, changelog)
 	if err != nil {
 		return fmt.Errorf("upsert core.app_endpoints: %w", err)
 	}

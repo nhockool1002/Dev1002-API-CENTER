@@ -76,10 +76,10 @@ func main() {
 		AppName:               "dev1002-api-center",
 		DisableStartupMessage: cfg.AppEnv == "production",
 		ErrorHandler:          fiberErrorHandler,
-		// 700MB: đủ cho các API truyền file lớn dạng base64 trong JSON body (VD: backup
-		// ghi chú của kapinotes, tối đa 500MB dữ liệu gốc -> ~667MB sau base64 encode).
-		// Nhớ tăng tương ứng client_max_body_size ở Nginx (aaPanel) nếu thấp hơn giá trị này.
-		BodyLimit: 700 * 1024 * 1024,
+		// 520MB: đủ cho các API truyền file nhị phân thuần lớn (VD: backup ghi chú của
+		// kapinotes, tối đa 500MB + 20MB dư). Nhớ tăng tương ứng client_max_body_size ở
+		// Nginx (aaPanel) nếu thấp hơn giá trị này.
+		BodyLimit: 520 * 1024 * 1024,
 	})
 	app.Use(cors.New())
 	app.Use(middleware.RequestIDLogger(db, rdb))

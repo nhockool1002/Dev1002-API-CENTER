@@ -32,6 +32,14 @@ type EndpointSpec struct {
 	Description    string
 	AuthLevel      string // APP_SIGN | APP_SIGN_USER_JWT
 	RequireUserJWT bool
+	// RawBody: true nghĩa là request body là file nhị phân thuần (Content-Type:
+	// application/octet-stream), KHÔNG phải JSON — Dispatch sẽ bỏ qua bước parse/validate
+	// JSON và đưa nguyên byte thô (c.Body()) cho Handler tự xử lý. Chữ ký HMAC vẫn tính
+	// trên đúng byte thô như mọi endpoint, không bị ảnh hưởng.
+	RawBody bool
+	// RawResponse: true nghĩa là Handler tự ghi response (c.Send/c.Set header) thay vì trả
+	// về data để Dispatch bọc trong envelope JSON chuẩn — dùng khi response là file nhị phân.
+	RawResponse    bool
 	RequestSchema  []ParamSpec
 	SuccessSample  interface{}
 	BusinessErrors []BusinessError

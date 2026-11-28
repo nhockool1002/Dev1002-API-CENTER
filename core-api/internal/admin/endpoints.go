@@ -20,6 +20,8 @@ type endpointDTO struct {
 	RequireUserJWT bool                        `json:"require_user_jwt"`
 	IsEnabled      bool                        `json:"is_enabled"`
 	Maintenance    bool                        `json:"maintenance"`
+	RawBody        bool                        `json:"raw_body"`
+	RawResponse    bool                        `json:"raw_response"`
 	RequestSchema  []workspaces.ParamSpec      `json:"request_schema"`
 	SuccessSample  json.RawMessage             `json:"success_sample"`
 	BusinessErrors []workspaces.BusinessError  `json:"business_errors"`
@@ -42,7 +44,7 @@ func (h *Handlers) ListEndpoints(c *fiber.Ctx) error {
 
 	rows, err := h.DB.Pool.Query(c.Context(), `
 		SELECT endpoint_code, http_method, route_path, COALESCE(description,''), auth_level,
-		       require_user_jwt, is_enabled, maintenance
+		       require_user_jwt, is_enabled, maintenance, raw_body, raw_response
 		FROM core.app_endpoints WHERE app_id = $1 ORDER BY endpoint_code`, appUUID)
 	if err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
@@ -58,12 +60,14 @@ func (h *Handlers) ListEndpoints(c *fiber.Ctx) error {
 		RequireUserJWT bool   `json:"require_user_jwt"`
 		IsEnabled      bool   `json:"is_enabled"`
 		Maintenance    bool   `json:"maintenance"`
+		RawBody        bool   `json:"raw_body"`
+		RawResponse    bool   `json:"raw_response"`
 	}
 	list := []row{}
 	for rows.Next() {
 		var r row
 		if err := rows.Scan(&r.EndpointCode, &r.HTTPMethod, &r.RoutePath, &r.Description, &r.AuthLevel,
-			&r.RequireUserJWT, &r.IsEnabled, &r.Maintenance); err != nil {
+			&r.RequireUserJWT, &r.IsEnabled, &r.Maintenance, &r.RawBody, &r.RawResponse); err != nil {
 			return response.Fail(c, apperrors.ErrInternal)
 		}
 		list = append(list, r)
@@ -90,6 +94,8 @@ func (h *Handlers) GetEndpoint(c *fiber.Ctx) error {
 	dto.RoutePath = e.routePath
 	dto.Description = e.description
 	dto.AuthLevel = e.authLevel
+	dto.RawBody = e.rawBody
+	dto.RawResponse = e.rawResponse
 	_ = json.Unmarshal(e.requestSchema, &dto.RequestSchema)
 	_ = json.Unmarshal(e.businessErrors, &dto.BusinessErrors)
 	_ = json.Unmarshal(e.changelog, &dto.Changelog)
