@@ -21,12 +21,13 @@ import (
 )
 
 type simulateRequest struct {
-	AppCode string                 `json:"app_code"`
-	Method  string                 `json:"method"`
-	Path    string                 `json:"path"` // VD: "/aaa" (không gồm /api/v1/{app_code})
-	Query   map[string]string      `json:"query"`
-	Body    map[string]interface{} `json:"body"`
-	Execute bool                   `json:"execute"` // true: gọi thật tới Gateway (Cột phải - Live Response)
+	AppCode     string                 `json:"app_code"`
+	Method      string                 `json:"method"`
+	Path        string                 `json:"path"` // VD: "/aaa" (không gồm /api/v1/{app_code})
+	Query       map[string]string      `json:"query"`
+	Body        map[string]interface{} `json:"body"`
+	Execute     bool                   `json:"execute"`      // true: gọi thật tới Gateway (Cột phải - Live Response)
+	AccessToken string                 `json:"access_token"` // tùy chọn: User JWT cho endpoint require_user_jwt=true (lấy từ response của API Login)
 }
 
 // Simulate — SCR-06: Signature Simulator & API Tester. Tự tính Timestamp/Nonce/Canonical
@@ -72,15 +73,20 @@ func (h *Handlers) Simulate(c *fiber.Ctx) error {
 	canonical := cryptoutil.CanonicalString(req.Method, fullRoutePath, sortedQuery, timestamp, nonce, bodySHA256)
 	signature := cryptoutil.SignHMACSHA256(appSecret, canonical)
 
+	headers := fiber.Map{
+		"Content-Type": "application/json",
+		"X-App-ID":     appID,
+		"X-Timestamp":  timestamp,
+		"X-Nonce":      nonce,
+		"X-Signature":  signature,
+		"X-Platform":   "android",
+	}
+	if req.AccessToken != "" {
+		headers["Authorization"] = "Bearer " + req.AccessToken
+	}
+
 	result := fiber.Map{
-		"request_headers": fiber.Map{
-			"Content-Type": "application/json",
-			"X-App-ID":     appID,
-			"X-Timestamp":  timestamp,
-			"X-Nonce":      nonce,
-			"X-Signature":  signature,
-			"X-Platform":   "android",
-		},
+		"request_headers": headers,
 		"debugger": fiber.Map{
 			"body_sha256_hex":  bodySHA256,
 			"canonical_string": canonical,
@@ -89,7 +95,7 @@ func (h *Handlers) Simulate(c *fiber.Ctx) error {
 	}
 
 	if req.Execute {
-		liveResp, liveErr := h.callGatewayLoopback(req.Method, fullRoutePath, sortedQuery, bodyBytes, appID, timestamp, nonce, signature)
+		liveResp, liveErr := h.callGatewayLoopback(req.Method, fullRoutePath, sortedQuery, bodyBytes, appID, timestamp, nonce, signature, req.AccessToken)
 		if liveErr != nil {
 			result["live_response"] = fiber.Map{"error": liveErr.Error()}
 		} else {
@@ -116,7 +122,7 @@ func sortedQueryFromMap(q map[string]string) string {
 	return strings.Join(parts, "&")
 }
 
-func (h *Handlers) callGatewayLoopback(method, routePath, sortedQuery string, body []byte, appID, timestamp, nonce, signature string) (fiber.Map, error) {
+func (h *Handlers) callGatewayLoopback(method, routePath, sortedQuery string, body []byte, appID, timestamp, nonce, signature, accessToken string) (fiber.Map, error) {
 	target := "http://127.0.0.1:" + h.Cfg.AppPort + routePath
 	if sortedQuery != "" {
 		target += "?" + sortedQuery
@@ -132,6 +138,9 @@ func (h *Handlers) callGatewayLoopback(method, routePath, sortedQuery string, bo
 	httpReq.Header.Set("X-Signature", signature)
 	httpReq.Header.Set("X-Platform", "android")
 	httpReq.Header.Set("X-App-Version", "simulator")
+	if accessToken != "" {
+		httpReq.Header.Set("Authorization", "Bearer "+accessToken)
+	}
 
 	client := &http.Client{Timeout: 10 * time.Second}
 	resp, err := client.Do(httpReq)

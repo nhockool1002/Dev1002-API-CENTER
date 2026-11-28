@@ -4,9 +4,11 @@
 package storage
 
 import (
+	"bytes"
 	"context"
 	"errors"
 	"fmt"
+	"io"
 	"strings"
 	"time"
 
@@ -14,6 +16,7 @@ import (
 	awsconfig "github.com/aws/aws-sdk-go-v2/config"
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
+	"github.com/aws/aws-sdk-go-v2/service/s3/types"
 	"github.com/jackc/pgx/v5"
 
 	"dev1002-api-center/core-api/internal/cryptoutil"
@@ -228,4 +231,55 @@ func ListAppFiles(ctx context.Context, set *Settings, appCode string) ([]ObjectI
 		})
 	}
 	return items, nil
+}
+
+// ErrObjectNotFound báo object không tồn tại trong bucket (key sai hoặc chưa từng được ghi).
+var ErrObjectNotFound = errors.New("object not found")
+
+// GetObject tải nguyên văn nội dung 1 object theo key đầy đủ (thường bắt đầu bằng
+// "{app_code}/..."). Trả ErrObjectNotFound nếu key chưa tồn tại — dùng để phân biệt
+// "chưa có dữ liệu" (business-as-usual) với lỗi kết nối thật sự.
+func GetObject(ctx context.Context, set *Settings, key string) ([]byte, time.Time, error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return nil, time.Time{}, err
+	}
+	out, err := client.GetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var noSuchKey *types.NoSuchKey
+		if errors.As(err, &noSuchKey) {
+			return nil, time.Time{}, ErrObjectNotFound
+		}
+		return nil, time.Time{}, fmt.Errorf("get object %q: %w", key, err)
+	}
+	defer out.Body.Close()
+	data, err := io.ReadAll(out.Body)
+	if err != nil {
+		return nil, time.Time{}, fmt.Errorf("read object body %q: %w", key, err)
+	}
+	lastModified := time.Time{}
+	if out.LastModified != nil {
+		lastModified = *out.LastModified
+	}
+	return data, lastModified, nil
+}
+
+// PutObject ghi đè (hoặc tạo mới) 1 object theo key đầy đủ bên trong bucket dùng chung.
+func PutObject(ctx context.Context, set *Settings, key string, data []byte) error {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return err
+	}
+	_, err = client.PutObject(ctx, &s3.PutObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+		Body:   bytes.NewReader(data),
+	})
+	if err != nil {
+		return fmt.Errorf("put object %q: %w", key, err)
+	}
+	return nil
 }

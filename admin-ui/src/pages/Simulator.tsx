@@ -12,6 +12,7 @@ export default function Simulator() {
   const [path, setPath] = useState("/aaa");
   const [queryRaw, setQueryRaw] = useState("");
   const [bodyRaw, setBodyRaw] = useState("{}");
+  const [accessToken, setAccessToken] = useState("");
   const [result, setResult] = useState<SimulateResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [loading, setLoading] = useState(false);
@@ -58,6 +59,7 @@ export default function Simulator() {
         query: parseQuery(queryRaw),
         body,
         execute,
+        access_token: accessToken || undefined,
       });
       setResult(res);
     } catch (err) {
@@ -112,6 +114,9 @@ export default function Simulator() {
               value={bodyRaw}
               onChange={(e) => setBodyRaw(e.target.value)}
             />
+          </Field>
+          <Field label="Access Token (User JWT — chỉ cần khi test endpoint App Sign + User JWT, lấy từ response API Login)">
+            <Input value={accessToken} onChange={(e) => setAccessToken(e.target.value)} placeholder="eyJhbGciOi..." />
           </Field>
           <div className="flex gap-2">
             <Button variant="secondary" disabled={loading} onClick={() => run(false)}>
