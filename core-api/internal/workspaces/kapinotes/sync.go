@@ -14,9 +14,9 @@ import (
 )
 
 // maxBackupSizeBytes giới hạn dung lượng file .kapibackup GỐC (trước base64) chấp nhận
-// cho mỗi lần SYNC_UPLOAD — 50MB. Nhớ: body base64 lớn hơn ~33%, và Fiber BodyLimit
-// (cmd/server/main.go) + Nginx client_max_body_size trên VPS phải >= dung lượng đó.
-const maxBackupSizeBytes = 50 * 1024 * 1024
+// cho mỗi lần SYNC_UPLOAD — 500MB. Nhớ: body base64 lớn hơn ~33% (500MB -> ~667MB), và
+// Fiber BodyLimit (cmd/server/main.go) + Nginx client_max_body_size trên VPS phải >= đó.
+const maxBackupSizeBytes = 500 * 1024 * 1024
 
 func init() {
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -48,7 +48,7 @@ func init() {
 		RequireUserJWT: true,
 		RequestSchema: []workspaces.ParamSpec{
 			{Name: "backup_base64", In: "body", Type: "string", Required: true,
-				Description: "Toàn bộ nội dung file .kapibackup (zip), encode base64. Tối đa 50MB dữ liệu gốc."},
+				Description: "Toàn bộ nội dung file .kapibackup (zip), encode base64. Tối đa 500MB dữ liệu gốc."},
 		},
 		SuccessSample: map[string]interface{}{
 			"updated_at": "2026-11-28T10:05:00Z",
