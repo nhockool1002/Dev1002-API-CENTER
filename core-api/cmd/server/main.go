@@ -60,6 +60,7 @@ func main() {
 	}
 
 	store := workspaces.NewAppStore(db, rdb, enc)
+	workspaces.SetRedisClient(rdb)
 	registry := workspaces.NewRegistry()
 	if err := workspaces.ApplyMigrations(ctx, db); err != nil {
 		log.Printf("apply app migrations: %v", err)

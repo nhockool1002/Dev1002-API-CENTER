@@ -6,4 +6,5 @@ package main
 // vẫn chạy hàm init() của package đó, nơi gọi workspaces.RegisterEndpoint(...).
 import (
 	_ "dev1002-api-center/core-api/internal/workspaces/kapinotes"
+	_ "dev1002-api-center/core-api/internal/workspaces/kbookmark"
 )
