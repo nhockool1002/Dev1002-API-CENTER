@@ -2,6 +2,8 @@ package admin
 
 import (
 	"errors"
+	"path"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 
@@ -131,6 +133,73 @@ func (h *Handlers) ListAppStorageFiles(c *fiber.Ctx) error {
 		"prefix": storage.AppFolderPrefix(appCode),
 		"files":  files,
 	})
+}
+
+// extContentTypes ánh xạ phần mở rộng file → Content-Type, dùng riêng thay vì dựa vào
+// mime.TypeByExtension (phụ thuộc /etc/mime.types của OS, có thể thiếu trên image Docker
+// alpine) để Admin Dashboard xem trước (ảnh/PDF/Word) hoạt động nhất quán ở mọi môi trường.
+var extContentTypes = map[string]string{
+	".png":  "image/png",
+	".jpg":  "image/jpeg",
+	".jpeg": "image/jpeg",
+	".gif":  "image/gif",
+	".webp": "image/webp",
+	".svg":  "image/svg+xml",
+	".bmp":  "image/bmp",
+	".pdf":  "application/pdf",
+	".doc":  "application/msword",
+	".docx": "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+	".xls":  "application/vnd.ms-excel",
+	".xlsx": "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+	".ppt":  "application/vnd.ms-powerpoint",
+	".pptx": "application/vnd.openxmlformats-officedocument.presentationml.presentation",
+	".txt":  "text/plain; charset=utf-8",
+	".csv":  "text/csv; charset=utf-8",
+	".json": "application/json",
+	".zip":  "application/zip",
+}
+
+func contentTypeForKey(key string) string {
+	if ct, ok := extContentTypes[strings.ToLower(path.Ext(key))]; ok {
+		return ct
+	}
+	return "application/octet-stream"
+}
+
+// DownloadAppStorageFile — tải nội dung 1 file trong folder riêng của app_code (R2),
+// dùng cho cả xem trước (ảnh/PDF/Word) và tải xuống trên Admin Dashboard. Key phải nằm
+// trong đúng folder của app_code để tránh truy cập chéo sang file của ứng dụng khác.
+func (h *Handlers) DownloadAppStorageFile(c *fiber.Ctx) error {
+	appCode := c.Params("app_code")
+	key := c.Query("key")
+	prefix := storage.AppFolderPrefix(appCode)
+	if key == "" || !strings.HasPrefix(key, prefix) || strings.Contains(key, "..") {
+		return response.Fail(c, apperrors.ErrInvalidParameters,
+			response.FieldError{Field: "key", Reason: "Key không hợp lệ hoặc không thuộc ứng dụng này."})
+	}
+
+	set, err := h.Storage.Load(c.Context())
+	if err != nil {
+		if errors.Is(err, storage.ErrNotConfigured) {
+			return response.Fail(c, apperrors.New(422, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ R2."))
+		}
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+
+	data, _, err := storage.GetObject(c.Context(), set, key)
+	if err != nil {
+		if errors.Is(err, storage.ErrObjectNotFound) {
+			return response.Fail(c, apperrors.ErrNotFound)
+		}
+		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
+	}
+
+	h.auditLog(c, claimsFrom(c).Email, "VIEW_STORAGE_FILE", appCode, fiber.Map{"key": key})
+
+	filename := path.Base(key)
+	c.Set(fiber.HeaderContentType, contentTypeForKey(key))
+	c.Set(fiber.HeaderContentDisposition, "inline; filename=\""+filename+"\"")
+	return c.Send(data)
 }
 
 func storageSettingsAdapt(req storageSettingsRequest, email string) storage.SaveInput {
