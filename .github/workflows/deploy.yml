@@ -61,6 +61,26 @@ jobs:
             docker compose up -d
             docker image prune -f
 
+      # Áp các file seed dữ liệu một lần (core-api/migrations/seed-data/*.sql) sau mỗi lần
+      # deploy. Mỗi file PHẢI tự idempotent (ON CONFLICT ... DO NOTHING) vì bước này chạy lại
+      # ở MỌI lần deploy sau — không phải chỉ lần đầu.
+      - name: Apply one-off data seeds
+        uses: appleboy/ssh-action@v1.2.0
+        with:
+          host: ${{ secrets.DEPLOY_HOST }}
+          port: ${{ secrets.DEPLOY_PORT }}
+          username: ${{ secrets.DEPLOY_USER }}
+          key: ${{ secrets.DEPLOY_SSH_KEY }}
+          script_stop: true
+          script: |
+            cd "${{ secrets.DEPLOY_PATH }}"
+            source .env
+            shopt -s nullglob
+            for f in core-api/migrations/seed-data/*.sql; do
+              echo "Applying seed: $f"
+              docker compose exec -T postgres psql -U "$DB_USER" -d "$DB_NAME" < "$f"
+            done
+
       - name: Health check
         uses: appleboy/ssh-action@v1.2.0
         with:

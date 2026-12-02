@@ -5,6 +5,8 @@ services:
     restart: always
     env_file: .env
     ports: ["127.0.0.1:8080:8080"]
+    volumes:
+      - "./data/seed-import:/app/seed-import"
     depends_on:
       postgres: { condition: service_healthy }
       redis: { condition: service_healthy }

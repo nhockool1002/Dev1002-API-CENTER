@@ -159,15 +159,18 @@ func importOne(ctx context.Context, db *database.DB, schema string, set *storage
 
 	var docID string
 	err = db.WithAppSchema(ctx, schema, func(tx pgx.Tx) error {
-		levelID, lerr := resolveTaxonomyID(ctx, tx, item.LevelSlug, 1)
+		levelID, lerr := resolveTaxonomyID(ctx, tx, item.LevelSlug, 1, "")
 		if lerr != nil {
 			return fmt.Errorf("level_slug %q: %w", item.LevelSlug, lerr)
 		}
-		subjectID, serr := resolveTaxonomyID(ctx, tx, item.SubjectSlug, 2)
+		// subject (level=2) phải lọc theo đúng parent_id = levelID: nhiều môn dùng CHUNG slug ở
+		// nhiều bậc học khác nhau (toan, tieng-anh, vat-ly, hoa-hoc, sinh-hoc, ngu-van đều lặp lại
+		// ở >=2 bậc) — không lọc theo parent sẽ ra nhầm subject của bậc học khác.
+		subjectID, serr := resolveTaxonomyID(ctx, tx, item.SubjectSlug, 2, levelID)
 		if serr != nil {
-			return fmt.Errorf("subject_slug %q: %w", item.SubjectSlug, serr)
+			return fmt.Errorf("subject_slug %q (level %q): %w", item.SubjectSlug, item.LevelSlug, serr)
 		}
-		docTypeID, derr := resolveTaxonomyID(ctx, tx, item.DocumentTypeSlug, 3)
+		docTypeID, derr := resolveTaxonomyID(ctx, tx, item.DocumentTypeSlug, 3, "")
 		if derr != nil {
 			return fmt.Errorf("document_type_slug %q: %w", item.DocumentTypeSlug, derr)
 		}
@@ -210,13 +213,24 @@ func importOne(ctx context.Context, db *database.DB, schema string, set *storage
 	return res
 }
 
-func resolveTaxonomyID(ctx context.Context, tx pgx.Tx, slug string, level int) (string, error) {
+// resolveTaxonomyID tìm node theo slug+level, và khi parentID != "" (bắt buộc với level=2,
+// vì nhiều môn dùng chung slug ở nhiều bậc học khác nhau) lọc thêm đúng parent_id.
+func resolveTaxonomyID(ctx context.Context, tx pgx.Tx, slug string, level int, parentID string) (string, error) {
 	var id string
+	if parentID != "" {
+		err := tx.QueryRow(ctx, `SELECT id FROM taxonomy_nodes WHERE slug = $1 AND level = $2 AND parent_id = $3`,
+			slug, level, parentID).Scan(&id)
+		return id, err
+	}
 	err := tx.QueryRow(ctx, `SELECT id FROM taxonomy_nodes WHERE slug = $1 AND level = $2`, slug, level).Scan(&id)
 	return id, err
 }
 
-const duplicateIsDupThreshold = 0.6
+// duplicateIsDupThreshold của riêng seedimport (KHÁC với API K1/K3 công khai, vẫn giữ 0.6 trong
+// k_import.go) — 0.6 khiến nhiều tài liệu thật, khác nhau nhưng tiêu đề gần giống (VD "Đề thi
+// Tiếng Anh 12 - Đề 1/2/3...") bị coi là trùng oan khi seed hàng loạt. Người dùng đã xác nhận
+// nâng ngưỡng này riêng cho seedimport, không đụng logic trùng lặp của gateway công khai.
+const duplicateIsDupThreshold = 0.88
 
 func checkDuplicate(ctx context.Context, tx pgx.Tx, title, contentHash, levelID, subjectID, docTypeID string) (bool, error) {
 	var exactCount int
