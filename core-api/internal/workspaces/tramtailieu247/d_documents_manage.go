@@ -28,6 +28,19 @@ var allowedDocumentContentTypes = map[string]string{
 	"application/vnd.openxmlformats-officedocument.presentationml.presentation": "pptx",
 }
 
+// fileFormatFromR2Key suy ra định dạng file (PDF/DOCX/PPTX/XLSX, chữ HOA — khớp đúng enum
+// DocumentFormat phía frontend) từ phần mở rộng trong r2_key. Dùng ở MỌI nơi insert document
+// (D2 CREATE_DOCUMENT, K3 bulk import, seedimport CLI) thay vì để cột file_format luôn NULL —
+// SEARCH_DOCUMENTS filter theo "format" (xem c_documents_public.go) cần cột này có giá trị.
+func fileFormatFromR2Key(r2Key string) *string {
+	idx := strings.LastIndex(r2Key, ".")
+	if idx < 0 || idx == len(r2Key)-1 {
+		return nil
+	}
+	format := strings.ToUpper(r2Key[idx+1:])
+	return &format
+}
+
 func init() {
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
 		AppCode: appCode, EndpointCode: "CREATE_DOCUMENT_UPLOAD_URL", HTTPMethod: "POST", RoutePath: "/documents/upload-url",
@@ -178,12 +191,12 @@ func handleCreateDocument(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 	var id string
 	row := tx.QueryRow(c.Context(), `
 		INSERT INTO documents (slug, title, description, level_id, subject_id, document_type_id, school_year,
-			has_answer, r2_key, cover_image_r2_key, source_name, source_url, tags, source, status, uploader_id)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'manual','pending_editor',$14)
+			has_answer, file_format, r2_key, cover_image_r2_key, source_name, source_url, tags, source, status, uploader_id)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'manual','pending_editor',$15)
 		RETURNING id`,
 		slug, title, stringField(body, "description"),
 		nullableUUID(stringField(body, "level")), nullableUUID(stringField(body, "subject")), nullableUUID(stringField(body, "document_type")),
-		nullableString(stringField(body, "school_year")), boolField(body, "has_answer"), r2Key,
+		nullableString(stringField(body, "school_year")), boolField(body, "has_answer"), fileFormatFromR2Key(r2Key), r2Key,
 		nullableString(stringField(body, "cover_image_r2_key")), nullableString(stringField(body, "source_name")),
 		nullableString(stringField(body, "source_url")), stringSliceField(body, "tags"), userID)
 	if err := row.Scan(&id); err != nil {

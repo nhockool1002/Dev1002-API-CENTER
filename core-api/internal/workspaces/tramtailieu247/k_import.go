@@ -312,11 +312,11 @@ func handleImportDocumentsBulk(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta,
 		var docID string
 		row := tx.QueryRow(c.Context(), `
 			INSERT INTO documents (slug, title, description, level_id, subject_id, document_type_id, school_year,
-				has_answer, r2_key, cover_image_r2_key, source_name, source_url, tags, source, status, copyright_risk, content_hash)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'agent_import','pending_editor',$14,$15)
+				has_answer, file_format, r2_key, cover_image_r2_key, source_name, source_url, tags, source, status, copyright_risk, content_hash)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,'agent_import','pending_editor',$15,$16)
 			RETURNING id`,
 			slug, title, stringField(item, "description"), nullableUUID(levelID), nullableUUID(subjectID), nullableUUID(documentTypeID),
-			nullableString(stringField(item, "school_year")), boolField(item, "has_answer"), r2Key,
+			nullableString(stringField(item, "school_year")), boolField(item, "has_answer"), fileFormatFromR2Key(r2Key), r2Key,
 			nullableString(stringField(item, "cover_image_r2_key")), nullableString(stringField(item, "source_name")),
 			nullableString(sourceURL), stringSliceField(item, "tags"), nullableString(stringField(item, "copyright_risk")),
 			nullableString(contentHash))

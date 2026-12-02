@@ -192,13 +192,16 @@ func importOne(ctx context.Context, db *database.DB, schema string, set *storage
 		// 1 segment sạch, KHÔNG chứa "/" — phải khớp cùng quy ước với documentSlug()
 		// (d_documents_manage.go): GET_DOCUMENT_DETAIL so khớp slug theo đúng 1 segment path.
 		slug := slugify(item.Title) + "-" + uuid.NewString()[:8]
+		// Chữ HOA, khớp đúng enum DocumentFormat phía frontend (PDF/DOCX/PPTX/...) và cách
+		// SEARCH_DOCUMENTS lọc theo "format" (xem fileFormatFromR2Key, d_documents_manage.go).
+		fileFormat := strings.ToUpper(strings.TrimPrefix(ext, "."))
 		row := tx.QueryRow(ctx, `
 			INSERT INTO documents (slug, title, description, level_id, subject_id, document_type_id, school_year,
-				has_answer, r2_key, source_name, source_url, tags, source, status, copyright_risk, content_hash)
-			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,'agent_import','pending_editor',$13,$14)
+				has_answer, file_format, r2_key, source_name, source_url, tags, source, status, copyright_risk, content_hash)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,'agent_import','pending_editor',$14,$15)
 			RETURNING id`,
 			slug, item.Title, item.Description, levelID, subjectID, docTypeID,
-			nullIfEmpty(item.SchoolYear), item.HasAnswer, r2Key,
+			nullIfEmpty(item.SchoolYear), item.HasAnswer, fileFormat, r2Key,
 			nullIfEmpty(item.SourceName), nullIfEmpty(item.SourceURL), item.Tags,
 			nullIfEmpty(item.CopyrightRisk), contentHash)
 		if serr := row.Scan(&docID); serr != nil {

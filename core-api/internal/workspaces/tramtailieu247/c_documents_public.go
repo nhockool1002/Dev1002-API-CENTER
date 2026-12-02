@@ -235,14 +235,42 @@ func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 		pageSize = 20
 	}
 
+	// "category" là tên tham số client THẬT SỰ dùng (web frontend, xem src/lib/api-client.ts +
+	// src/app/api/documents/route.ts của repo TramTaiLieu247/web) để lọc theo Bậc học — khác với
+	// "level" (slug tài liệu Order Format nội bộ, không có client nào thực sự gọi). Trước đây
+	// "category" không được đọc ở đây nên bộ lọc danh mục trên trang danh sách không có tác dụng
+	// (bug đã được báo cáo và xác nhận: category=THCS/THPT/... trả total/items giống hệt baseline).
+	// Nhận giá trị dạng slug ("thcs") hoặc tên hiển thị ("THCS", "Tiểu học") đều được, resolve
+	// sang level_id. Nếu client CHỈ ĐỊNH category nhưng không khớp Bậc học nào, trả 0 kết quả
+	// (không được âm thầm bỏ qua filter — đó chính là bug).
+	if level == "" {
+		if category := c.Query("category"); category != "" {
+			var resolvedLevelID string
+			lookupErr := tx.QueryRow(c.Context(),
+				`SELECT id FROM taxonomy_nodes WHERE level = 1 AND (lower(slug) = lower($1) OR name ILIKE $1) LIMIT 1`,
+				category).Scan(&resolvedLevelID)
+			if lookupErr == nil {
+				level = resolvedLevelID
+			} else {
+				level = "00000000-0000-0000-0000-000000000000"
+			}
+		}
+	}
+
+	// "format" cùng lý do: client thật lọc theo file_format (PDF/DOCX/PPTX/XLSX) qua tên tham số
+	// "format", trước đây hoàn toàn không có logic filter theo cột file_format trong WHERE —
+	// bug thứ 2 cùng gốc, báo trong cùng report (format=PDF/DOCX không ảnh hưởng kết quả).
+	format := c.Query("format")
+
 	where := `WHERE status = 'published'
 		AND ($1 = '' OR search_vector @@ websearch_to_tsquery('simple', $1))
 		AND ($2 = '' OR level_id = $2::uuid)
 		AND ($3 = '' OR subject_id = $3::uuid)
 		AND ($4 = '' OR document_type_id = $4::uuid)
 		AND ($5 = '' OR school_year = $5)
-		AND ($6 = '' OR has_answer = ($6 = 'true'))`
-	args := []interface{}{q, level, subject, documentType, schoolYear, hasAnswerStr}
+		AND ($6 = '' OR has_answer = ($6 = 'true'))
+		AND ($7 = '' OR file_format = upper($7))`
+	args := []interface{}{q, level, subject, documentType, schoolYear, hasAnswerStr, format}
 
 	var total int
 	if err := tx.QueryRow(c.Context(), "SELECT COUNT(*) FROM documents "+where, args...).Scan(&total); err != nil {
