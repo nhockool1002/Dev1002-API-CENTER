@@ -57,7 +57,7 @@ export default function ExportModal({
         </Field>
         {credentials === "full" && (
           <>
-            <p className="mb-2 text-xs text-amber-600">
+            <p className="mb-2 text-xs text-amber-400">
               Chế độ Full Credentials nhúng trực tiếp X-App-Secret thật vào file — yêu cầu xác thực lại mật khẩu/OTP và sẽ được ghi vào Audit
               Log.
             </p>

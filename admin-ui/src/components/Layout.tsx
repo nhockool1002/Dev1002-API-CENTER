@@ -1,14 +1,65 @@
+import type { ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 
+// Một bộ icon tối giản, cùng stroke-width (1.75), dùng chung cho mọi mục điều hướng —
+// giữ nhất quán 1 "icon family" thay vì trộn nhiều phong cách.
+function IconOverview() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M3 13.5h4v7H3zM10 7h4v13.5h-4zM17 10h4v10.5h-4z" />
+    </svg>
+  );
+}
+function IconApps() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="3.5" width="7" height="7" rx="1.5" />
+      <rect x="3.5" y="13.5" width="7" height="7" rx="1.5" />
+      <rect x="13.5" y="13.5" width="7" height="7" rx="1.5" />
+    </svg>
+  );
+}
+function IconSimulator() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <rect x="3" y="4" width="18" height="16" rx="2" />
+      <path d="M7 9l3 3-3 3M13 15h4" />
+    </svg>
+  );
+}
+function IconLogs() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M6 3.5h9l4.5 4.5V20a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V4.5a1 1 0 0 1 1-1Z" />
+      <path d="M8.5 12h7M8.5 15.5h7M8.5 8.5h4" />
+    </svg>
+  );
+}
+function IconStorage() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M7 18a4.5 4.5 0 0 1-.7-8.94 5.5 5.5 0 0 1 10.6-1.56A4 4 0 0 1 17 18H7Z" />
+    </svg>
+  );
+}
+function IconLogout() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M9 21H5a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1h4M16 17l5-5-5-5M21 12H9" />
+    </svg>
+  );
+}
+
 const navItems = [
-  { to: "/overview", label: "Tổng quan Hệ thống", code: "SCR-02" },
-  { to: "/apps", label: "Danh sách & Tạo App", code: "SCR-03" },
-  { to: "/tools/simulator", label: "Signature Simulator", code: "SCR-06" },
-  { to: "/logs", label: "Nhật ký & Tra cứu Lỗi", code: "SCR-07" },
+  { to: "/overview", label: "Tổng quan Hệ thống", code: "SCR-02", icon: IconOverview },
+  { to: "/apps", label: "Danh sách & Tạo App", code: "SCR-03", icon: IconApps },
+  { to: "/tools/simulator", label: "Signature Simulator", code: "SCR-06", icon: IconSimulator },
+  { to: "/logs", label: "Nhật ký & Tra cứu Lỗi", code: "SCR-07", icon: IconLogs },
 ];
 
-const superAdminNavItems = [{ to: "/settings/storage", label: "Cấu hình Lưu trữ (R2)", code: "SCR-08" }];
+const superAdminNavItems = [{ to: "/settings/storage", label: "Cấu hình Lưu trữ (R2)", code: "SCR-08", icon: IconStorage }];
 
 const roleLabel: Record<string, string> = {
   super_admin: "Super Admin",
@@ -16,77 +67,83 @@ const roleLabel: Record<string, string> = {
   developer: "Developer (Read-Only)",
 };
 
+function NavItem({ to, label, code, icon: Icon }: { to: string; label: string; code: string; icon: () => ReactNode }) {
+  return (
+    <NavLink
+      to={to}
+      className={({ isActive }) =>
+        `group flex items-center gap-2.5 rounded-xl border-l-2 px-2.5 py-2 text-sm font-medium transition-colors ${
+          isActive
+            ? "border-brand-600 bg-brand-50 text-brand-600"
+            : "border-transparent text-slate-300 hover:bg-white/5 hover:text-slate-100"
+        }`
+      }
+    >
+      {({ isActive }) => (
+        <>
+          <span className={`h-4.5 w-4.5 shrink-0 ${isActive ? "text-brand-600" : "text-slate-500 group-hover:text-slate-300"}`}>
+            <Icon />
+          </span>
+          <span className="min-w-0 flex-1 truncate">{label}</span>
+          <span className="shrink-0 font-mono text-[10px] text-slate-500">{code}</span>
+        </>
+      )}
+    </NavLink>
+  );
+}
+
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
 
   return (
-    <div className="flex h-screen w-screen overflow-hidden">
-      <aside className="flex w-60 shrink-0 flex-col border-r border-slate-200 bg-white">
-        <div className="flex h-14 items-center gap-2 border-b border-slate-200 px-4">
-          <div className="flex h-7 w-7 items-center justify-center rounded-md bg-brand-600 text-sm font-bold text-white">
+    <div className="flex h-screen w-screen overflow-hidden bg-base">
+      <aside className="glass flex w-64 shrink-0 flex-col border-r border-border bg-surface/90">
+        <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
+          <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-sm font-bold text-slate-900 shadow-[0_0_20px_rgba(57,255,20,0.35)]">
             D
           </div>
-          <span className="truncate text-sm font-semibold text-slate-800">dev1002-api-center</span>
+          <span className="truncate font-heading text-sm font-semibold text-slate-100">dev1002-api-center</span>
         </div>
-        <nav className="flex-1 space-y-1 overflow-y-auto px-2 py-3">
+        <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
           {navItems.map((item) => (
-            <NavLink
-              key={item.to}
-              to={item.to}
-              className={({ isActive }) =>
-                `flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                  isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
-                }`
-              }
-            >
-              <span>{item.label}</span>
-              <span className="text-[10px] font-mono text-slate-400">{item.code}</span>
-            </NavLink>
+            <NavItem key={item.to} {...item} />
           ))}
           {user?.role === "super_admin" && (
             <>
-              <div className="mt-3 mb-1 px-3 text-[10px] font-semibold uppercase tracking-wide text-slate-400">Hệ thống</div>
+              <div className="mt-3 mb-1 px-3 text-[10px] font-semibold tracking-wide text-slate-500 uppercase">Hệ thống</div>
               {superAdminNavItems.map((item) => (
-                <NavLink
-                  key={item.to}
-                  to={item.to}
-                  className={({ isActive }) =>
-                    `flex items-center justify-between rounded-md px-3 py-2 text-sm font-medium transition-colors ${
-                      isActive ? "bg-brand-50 text-brand-700" : "text-slate-600 hover:bg-slate-100"
-                    }`
-                  }
-                >
-                  <span>{item.label}</span>
-                  <span className="text-[10px] font-mono text-slate-400">{item.code}</span>
-                </NavLink>
+                <NavItem key={item.to} {...item} />
               ))}
             </>
           )}
         </nav>
-        <div className="border-t border-slate-200 p-3">
-          <div className="truncate text-xs text-slate-500">{user?.email}</div>
+        <div className="border-t border-border p-3">
+          <div className="truncate text-xs text-slate-400">{user?.email}</div>
           <div className="mb-2 text-[11px] font-medium text-brand-600">{roleLabel[user?.role ?? ""] ?? user?.role}</div>
           <button
             onClick={() => {
               logout();
               navigate("/login");
             }}
-            className="w-full rounded-md border border-slate-200 px-3 py-1.5 text-xs font-medium text-slate-600 hover:bg-slate-50"
+            className="flex w-full cursor-pointer items-center justify-center gap-1.5 rounded-xl border border-border px-3 py-1.5 text-xs font-medium text-slate-300 hover:bg-white/5 hover:text-slate-100"
           >
+            <span className="h-3.5 w-3.5">
+              <IconLogout />
+            </span>
             Đăng xuất
           </button>
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="flex h-14 shrink-0 items-center justify-between border-b border-slate-200 bg-white px-6">
-          <div className="text-sm text-slate-500">Control Plane</div>
-          <div className="flex items-center gap-2 text-xs text-slate-500">
-            <span className="h-2 w-2 rounded-full bg-emerald-500" />
+        <div className="glass flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/80 px-6">
+          <div className="text-sm text-slate-400">Control Plane</div>
+          <div className="flex items-center gap-2 text-xs text-slate-400">
+            <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
             Hệ thống đang hoạt động
           </div>
         </div>
-        <div className="flex-1 overflow-y-auto bg-slate-50 p-6">
+        <div className="app-backdrop flex-1 overflow-y-auto p-6">
           <Outlet />
         </div>
       </main>

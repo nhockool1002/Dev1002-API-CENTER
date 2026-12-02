@@ -50,8 +50,8 @@ export default function Apps() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-slate-800">Danh sách Ứng dụng (Workspaces)</h1>
-          <p className="text-sm text-slate-500">Mỗi ứng dụng sở hữu một PostgreSQL Schema &amp; cặp khóa ký số riêng biệt.</p>
+          <h1 className="text-lg font-semibold text-slate-100">Danh sách Ứng dụng (Workspaces)</h1>
+          <p className="text-sm text-slate-400">Mỗi ứng dụng sở hữu một PostgreSQL Schema &amp; cặp khóa ký số riêng biệt.</p>
         </div>
         {user?.role === "super_admin" && <Button onClick={() => setShowCreate(true)}>+ Tạo Ứng dụng Mới</Button>}
       </div>
@@ -61,7 +61,7 @@ export default function Apps() {
       <Card>
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
+            <tr className="border-b border-white/5 text-left text-xs text-slate-400">
               <th className="py-2 font-medium">App Code</th>
               <th className="py-2 font-medium">Tên ứng dụng</th>
               <th className="py-2 font-medium">Schema DB</th>
@@ -73,7 +73,7 @@ export default function Apps() {
           </thead>
           <tbody>
             {apps?.map((a) => (
-              <tr key={a.app_code} className="border-b border-slate-50">
+              <tr key={a.app_code} className="border-b border-white/5">
                 <td className="py-2 font-mono text-xs">{a.app_code}</td>
                 <td className="py-2 font-medium">
                   {editingCode === a.app_code ? (
@@ -94,7 +94,7 @@ export default function Apps() {
                       >
                         Lưu
                       </button>
-                      <button className="text-xs font-medium text-slate-500 hover:underline" onClick={() => setEditingCode(null)}>
+                      <button className="text-xs font-medium text-slate-400 hover:underline" onClick={() => setEditingCode(null)}>
                         Hủy
                       </button>
                     </div>
@@ -103,7 +103,7 @@ export default function Apps() {
                       <span>{a.app_name}</span>
                       {!isReadOnly && (
                         <button
-                          className="text-xs text-slate-400 opacity-0 hover:text-brand-600 group-hover/name:opacity-100"
+                          className="text-xs text-slate-500 opacity-0 hover:text-brand-600 group-hover/name:opacity-100"
                           title="Sửa tên ứng dụng"
                           onClick={() => startEdit(a)}
                         >
@@ -113,8 +113,8 @@ export default function Apps() {
                     </div>
                   )}
                 </td>
-                <td className="py-2 font-mono text-xs text-slate-500">{a.schema_name}</td>
-                <td className="py-2 text-xs text-slate-500">
+                <td className="py-2 font-mono text-xs text-slate-400">{a.schema_name}</td>
+                <td className="py-2 text-xs text-slate-400">
                   {a.android_package && <div>Android: {a.android_package}</div>}
                   {a.ios_bundle_id && <div>iOS: {a.ios_bundle_id}</div>}
                 </td>
@@ -139,7 +139,7 @@ export default function Apps() {
             ))}
             {apps && apps.length === 0 && (
               <tr>
-                <td colSpan={7} className="py-6 text-center text-slate-400">
+                <td colSpan={7} className="py-6 text-center text-slate-500">
                   Chưa có ứng dụng nào được khởi tạo.
                 </td>
               </tr>
@@ -161,18 +161,18 @@ export default function Apps() {
 
       {created && (
         <Modal title="Khởi tạo thành công — Lưu lại khóa bí mật" onClose={() => setCreated(null)}>
-          <p className="mb-3 text-sm text-rose-600">{created.warning}</p>
+          <p className="mb-3 text-sm text-rose-400">{created.warning}</p>
           <dl className="space-y-2 text-sm">
             <div>
-              <dt className="text-xs font-medium text-slate-500">X-App-ID</dt>
+              <dt className="text-xs font-medium text-slate-400">X-App-ID</dt>
               <dd className="font-mono text-xs break-all">{created.app_id}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">X-App-Secret</dt>
+              <dt className="text-xs font-medium text-slate-400">X-App-Secret</dt>
               <dd className="font-mono text-xs break-all">{created.app_secret}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Schema</dt>
+              <dt className="text-xs font-medium text-slate-400">Schema</dt>
               <dd className="font-mono text-xs">{created.schema_name}</dd>
             </div>
           </dl>

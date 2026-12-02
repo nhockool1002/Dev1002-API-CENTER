@@ -30,14 +30,14 @@ export default function Storage() {
   useEffect(load, []);
 
   if (!settings) {
-    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-500">Đang tải...</div>;
+    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-400">Đang tải...</div>;
   }
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-slate-800">Cấu hình Lưu trữ (Cloudflare R2)</h1>
-        <p className="text-sm text-slate-500">
+        <h1 className="text-lg font-semibold text-slate-100">Cấu hình Lưu trữ (Cloudflare R2)</h1>
+        <p className="text-sm text-slate-400">
           Một bucket dùng chung cho toàn hệ thống — mỗi ứng dụng tự động có 1 folder riêng (<code>app_code/</code>) bên trong bucket.
         </p>
       </div>
@@ -48,19 +48,19 @@ export default function Storage() {
         <Card title="Trạng thái hiện tại">
           <dl className="grid grid-cols-2 gap-4 text-sm">
             <div>
-              <dt className="text-xs font-medium text-slate-500">Account ID</dt>
+              <dt className="text-xs font-medium text-slate-400">Account ID</dt>
               <dd className="font-mono text-xs">{settings.account_id}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Bucket</dt>
+              <dt className="text-xs font-medium text-slate-400">Bucket</dt>
               <dd className="font-mono text-xs">{settings.bucket}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Endpoint</dt>
+              <dt className="text-xs font-medium text-slate-400">Endpoint</dt>
               <dd className="font-mono text-xs break-all">{settings.endpoint}</dd>
             </div>
             <div>
-              <dt className="text-xs font-medium text-slate-500">Cập nhật lần cuối</dt>
+              <dt className="text-xs font-medium text-slate-400">Cập nhật lần cuối</dt>
               <dd className="text-xs">
                 {settings.updated_at ? new Date(settings.updated_at).toLocaleString("vi-VN") : "—"} bởi {settings.updated_by || "—"}
               </dd>
@@ -129,7 +129,7 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
   return (
     <form onSubmit={save}>
       <ErrorBanner message={error} />
-      {success && <div className="mb-4 rounded-md border border-emerald-200 bg-emerald-50 px-3 py-2 text-sm text-emerald-700">{success}</div>}
+      {success && <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-400">{success}</div>}
 
       <Field label="Cloudflare Account ID">
         <Input required value={accountId} onChange={(e) => setAccountId(e.target.value)} placeholder="a1b2c3d4e5f6..." />

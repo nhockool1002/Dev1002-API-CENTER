@@ -12,20 +12,20 @@ export default function Logs() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-slate-800">Nhật ký & Tra cứu Lỗi</h1>
-        <p className="text-sm text-slate-500">Tra cứu request lỗi theo request_id/app_code/error_code và lịch sử kiểm toán quản trị.</p>
+        <h1 className="text-lg font-semibold text-slate-100">Nhật ký & Tra cứu Lỗi</h1>
+        <p className="text-sm text-slate-400">Tra cứu request lỗi theo request_id/app_code/error_code và lịch sử kiểm toán quản trị.</p>
       </div>
 
-      <div className="flex gap-2 border-b border-slate-200">
+      <div className="flex gap-2 border-b border-border">
         <button
-          className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === "requests" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500"}`}
+          className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === "requests" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-400"}`}
           onClick={() => setTab("requests")}
         >
           Request Lỗi
         </button>
         {user?.role === "super_admin" && (
           <button
-            className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === "audit" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-500"}`}
+            className={`border-b-2 px-3 py-2 text-sm font-medium ${tab === "audit" ? "border-brand-600 text-brand-700" : "border-transparent text-slate-400"}`}
             onClick={() => setTab("audit")}
           >
             Audit Log Quản trị
@@ -81,7 +81,7 @@ function RequestLogsPanel() {
       <Card>
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-slate-500">
+            <tr className="border-b border-white/5 text-left text-slate-400">
               <th className="py-2 font-medium">Thời gian</th>
               <th className="py-2 font-medium">App</th>
               <th className="py-2 font-medium">Endpoint</th>
@@ -94,29 +94,29 @@ function RequestLogsPanel() {
           </thead>
           <tbody>
             {rows?.map((r) => (
-              <tr key={r.id} className="border-b border-slate-50">
+              <tr key={r.id} className="border-b border-white/5">
                 <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
                 <td className="py-2 font-mono">{r.app_code}</td>
                 <td className="py-2 font-mono">{r.endpoint_code}</td>
                 <td className="py-2">
                   {r.http_method} {r.http_status}
                 </td>
-                <td className="py-2 font-mono text-rose-600">{r.error_code}</td>
+                <td className="py-2 font-mono text-rose-400">{r.error_code}</td>
                 <td className="py-2">{r.message}</td>
-                <td className="py-2 font-mono text-slate-400">{r.request_id}</td>
+                <td className="py-2 font-mono text-slate-500">{r.request_id}</td>
                 <td className="py-2">{r.client_ip}</td>
               </tr>
             ))}
             {rows && rows.length === 0 && (
               <tr>
-                <td colSpan={8} className="py-6 text-center text-slate-400">
+                <td colSpan={8} className="py-6 text-center text-slate-500">
                   Không có dữ liệu phù hợp.
                 </td>
               </tr>
             )}
             {!rows && (
               <tr>
-                <td colSpan={8} className="py-6 text-center text-slate-400">
+                <td colSpan={8} className="py-6 text-center text-slate-500">
                   Nhập điều kiện và nhấn Tra cứu.
                 </td>
               </tr>
@@ -147,7 +147,7 @@ function AuditLogsPanel() {
       <Card>
         <table className="w-full text-xs">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-slate-500">
+            <tr className="border-b border-white/5 text-left text-slate-400">
               <th className="py-2 font-medium">Thời gian</th>
               <th className="py-2 font-medium">Admin</th>
               <th className="py-2 font-medium">Hành động</th>
@@ -157,17 +157,17 @@ function AuditLogsPanel() {
           </thead>
           <tbody>
             {rows?.map((r) => (
-              <tr key={r.id} className="border-b border-slate-50 align-top">
+              <tr key={r.id} className="border-b border-white/5 align-top">
                 <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
                 <td className="py-2">{r.admin_email}</td>
                 <td className="py-2 font-mono text-brand-700">{r.action}</td>
                 <td className="py-2 font-mono">{r.target_app_code}</td>
-                <td className="py-2 font-mono text-slate-400">{JSON.stringify(r.payload)}</td>
+                <td className="py-2 font-mono text-slate-500">{JSON.stringify(r.payload)}</td>
               </tr>
             ))}
             {rows && rows.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-slate-400">
+                <td colSpan={5} className="py-6 text-center text-slate-500">
                   Chưa có hoạt động nào được ghi nhận.
                 </td>
               </tr>

@@ -56,7 +56,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
     <Card
       title={
         <>
-          File Lưu trữ (R2) {prefix && <span className="font-mono text-xs font-normal text-slate-400">{prefix}</span>}
+          File Lưu trữ (R2) {prefix && <span className="font-mono text-xs font-normal text-slate-500">{prefix}</span>}
         </>
       }
       actions={
@@ -65,10 +65,10 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
         </Button>
       }
     >
-      {error && <div className="mb-3 rounded-md border border-rose-200 bg-rose-50 px-3 py-2 text-sm text-rose-700">{error}</div>}
+      {error && <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">{error}</div>}
       <table className="w-full text-xs">
         <thead>
-          <tr className="border-b border-slate-100 text-left text-slate-500">
+          <tr className="border-b border-white/5 text-left text-slate-400">
             <th className="py-2 font-medium">Tên file (Key)</th>
             <th className="py-2 font-medium">Dung lượng</th>
             <th className="py-2 font-medium">Cập nhật lúc</th>
@@ -76,7 +76,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
         </thead>
         <tbody>
           {files?.map((f) => (
-            <tr key={f.key} className="border-b border-slate-50">
+            <tr key={f.key} className="border-b border-white/5">
               <td className="py-2 font-mono">{f.key}</td>
               <td className="py-2">{formatBytes(f.size_bytes)}</td>
               <td className="py-2">{new Date(f.last_modified).toLocaleString("vi-VN")}</td>
@@ -84,7 +84,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
           ))}
           {files && files.length === 0 && (
             <tr>
-              <td colSpan={3} className="py-4 text-center text-slate-400">
+              <td colSpan={3} className="py-4 text-center text-slate-500">
                 Folder này chưa có file nào.
               </td>
             </tr>

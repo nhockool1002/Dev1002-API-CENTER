@@ -17,10 +17,10 @@ function formatBytes(bytes: number) {
 
 function Stat({ label, value, sub }: { label: string; value: string; sub?: string }) {
   return (
-    <div className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm">
-      <div className="text-xs font-medium text-slate-500">{label}</div>
-      <div className="mt-1 text-2xl font-semibold text-slate-800">{value}</div>
-      {sub && <div className="mt-0.5 text-xs text-slate-400">{sub}</div>}
+    <div className="glass rounded-2xl border border-border bg-surface/80 p-4 shadow-lg shadow-black/20">
+      <div className="text-xs font-medium text-slate-400">{label}</div>
+      <div className="font-heading mt-1 text-2xl font-semibold text-slate-100">{value}</div>
+      {sub && <div className="mt-0.5 text-xs text-slate-500">{sub}</div>}
     </div>
   );
 }
@@ -39,7 +39,7 @@ export default function Overview() {
   }, []);
 
   if (error) return <ErrorBanner message={error} />;
-  if (!data) return <div className="text-sm text-slate-500">Đang tải...</div>;
+  if (!data) return <div className="text-sm text-slate-400">Đang tải...</div>;
 
   const { requests_24h, apps, redis_used_memory } = data;
   const schemas = data.schemas ?? [];
@@ -47,8 +47,8 @@ export default function Overview() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-lg font-semibold text-slate-800">Tổng quan Hệ thống</h1>
-        <p className="text-sm text-slate-500">Thống kê lưu lượng 24 giờ gần nhất, dung lượng từng Schema và bộ nhớ Redis.</p>
+        <h1 className="text-lg font-semibold text-slate-100">Tổng quan Hệ thống</h1>
+        <p className="text-sm text-slate-400">Thống kê lưu lượng 24 giờ gần nhất, dung lượng từng Schema và bộ nhớ Redis.</p>
       </div>
 
       <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
@@ -65,7 +65,7 @@ export default function Overview() {
       <Card title="Dung lượng từng Schema (PostgreSQL)">
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
+            <tr className="border-b border-white/5 text-left text-xs text-slate-400">
               <th className="py-2 font-medium">App Code</th>
               <th className="py-2 font-medium">Tên ứng dụng</th>
               <th className="py-2 font-medium">Schema</th>
@@ -75,10 +75,10 @@ export default function Overview() {
           </thead>
           <tbody>
             {schemas.map((s) => (
-              <tr key={s.app_code} className="border-b border-slate-50">
+              <tr key={s.app_code} className="border-b border-white/5">
                 <td className="py-2 font-mono text-xs">{s.app_code}</td>
                 <td className="py-2">{s.app_name}</td>
-                <td className="py-2 font-mono text-xs text-slate-500">{s.schema_name}</td>
+                <td className="py-2 font-mono text-xs text-slate-400">{s.schema_name}</td>
                 <td className="py-2">
                   <StatusBadge status={s.status} />
                 </td>
@@ -87,7 +87,7 @@ export default function Overview() {
             ))}
             {schemas.length === 0 && (
               <tr>
-                <td colSpan={5} className="py-6 text-center text-slate-400">
+                <td colSpan={5} className="py-6 text-center text-slate-500">
                   Chưa có ứng dụng nào.
                 </td>
               </tr>

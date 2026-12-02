@@ -72,8 +72,8 @@ export default function Simulator() {
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-slate-800">Signature Simulator & API Tester</h1>
-        <p className="text-sm text-slate-500">Giả lập tạo Canonical String, sinh mã X-Signature và gọi thử API trực tiếp.</p>
+        <h1 className="text-lg font-semibold text-slate-100">Signature Simulator & API Tester</h1>
+        <p className="text-sm text-slate-400">Giả lập tạo Canonical String, sinh mã X-Signature và gọi thử API trực tiếp.</p>
       </div>
 
       <ErrorBanner message={error} />
@@ -110,7 +110,7 @@ export default function Simulator() {
           </Field>
           <Field label="JSON Body">
             <textarea
-              className="h-32 w-full rounded-md border border-slate-300 px-3 py-1.5 font-mono text-xs"
+              className="h-32 w-full rounded-xl border border-border bg-white/5 px-3 py-1.5 font-mono text-xs text-slate-100"
               value={bodyRaw}
               onChange={(e) => setBodyRaw(e.target.value)}
             />
@@ -132,24 +132,24 @@ export default function Simulator() {
           {result ? (
             <div className="space-y-3 text-xs">
               <div>
-                <div className="mb-1 font-medium text-slate-600">1. SHA-256 của Body</div>
+                <div className="mb-1 font-medium text-slate-300">1. SHA-256 của Body</div>
                 <CodeBlock>{result.debugger.body_sha256_hex}</CodeBlock>
               </div>
               <div>
-                <div className="mb-1 font-medium text-slate-600">2. Canonical String (6 dòng)</div>
+                <div className="mb-1 font-medium text-slate-300">2. Canonical String (6 dòng)</div>
                 <CodeBlock>{result.debugger.canonical_string}</CodeBlock>
               </div>
               <div>
-                <div className="mb-1 font-medium text-slate-600">3. X-Signature</div>
+                <div className="mb-1 font-medium text-slate-300">3. X-Signature</div>
                 <CodeBlock>{result.debugger.signature}</CodeBlock>
               </div>
               <div>
-                <div className="mb-1 font-medium text-slate-600">Headers đầy đủ</div>
+                <div className="mb-1 font-medium text-slate-300">Headers đầy đủ</div>
                 <CodeBlock>{JSON.stringify(result.request_headers, null, 2)}</CodeBlock>
               </div>
             </div>
           ) : (
-            <div className="text-xs text-slate-400">Chạy thử để xem kết quả.</div>
+            <div className="text-xs text-slate-500">Chạy thử để xem kết quả.</div>
           )}
         </Card>
 
@@ -165,7 +165,7 @@ export default function Simulator() {
               <CodeBlock>{JSON.stringify(result.live_response.body ?? result.live_response.error, null, 2)}</CodeBlock>
             </div>
           ) : (
-            <div className="text-xs text-slate-400">Nhấn "Gửi Request Thử Nghiệm" để gọi trực tiếp Gateway.</div>
+            <div className="text-xs text-slate-500">Nhấn "Gửi Request Thử Nghiệm" để gọi trực tiếp Gateway.</div>
           )}
         </Card>
       </div>

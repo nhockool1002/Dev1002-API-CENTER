@@ -53,10 +53,10 @@ export default function Endpoints() {
     <div className="space-y-4">
       <div className="flex items-center justify-between">
         <div>
-          <h1 className="text-lg font-semibold text-slate-800">
-            Workspace: {appCode} <span className="font-mono text-sm text-slate-400">(app_code: {appCode})</span>
+          <h1 className="text-lg font-semibold text-slate-100">
+            Workspace: {appCode} <span className="font-mono text-sm text-slate-500">(app_code: {appCode})</span>
           </h1>
-          <p className="text-sm text-slate-500">
+          <p className="text-sm text-slate-400">
             Danh sách API Endpoints khai báo trong code của ứng dụng này — xuất hiện tự động, không khai báo thủ công.
           </p>
         </div>
@@ -78,7 +78,7 @@ export default function Endpoints() {
         </div>
         <table className="w-full text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
+            <tr className="border-b border-white/5 text-left text-xs text-slate-400">
               <th className="py-2 font-medium">Mã API</th>
               <th className="py-2 font-medium">Method</th>
               <th className="py-2 font-medium">Đường dẫn Endpoint</th>
@@ -89,19 +89,19 @@ export default function Endpoints() {
           </thead>
           <tbody>
             {filtered.map((r) => (
-              <tr key={r.endpoint_code} className="border-b border-slate-50 align-top">
+              <tr key={r.endpoint_code} className="border-b border-white/5 align-top">
                 <td className="py-2 font-mono text-xs font-semibold">{r.endpoint_code}</td>
                 <td className="py-2">
-                  <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-xs">{r.http_method}</span>
+                  <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">{r.http_method}</span>
                 </td>
                 <td className="py-2">
                   <div className="font-mono text-xs">
                     /api/v1/{appCode}
                     {r.route_path}
                   </div>
-                  <div className="text-xs text-slate-400">{r.description}</div>
+                  <div className="text-xs text-slate-500">{r.description}</div>
                   {(r.raw_body || r.raw_response) && (
-                    <span className="mt-1 inline-block rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
+                    <span className="mt-1 inline-block rounded bg-indigo-500/15 px-1.5 py-0.5 text-[10px] font-medium text-indigo-400">
                       {r.raw_body && r.raw_response ? "Binary Request/Response" : r.raw_body ? "Binary Request" : "Binary Response"}
                     </span>
                   )}
@@ -111,15 +111,17 @@ export default function Endpoints() {
                   <label className="flex items-center gap-1.5 text-xs">
                     <input
                       type="checkbox"
+                      className="accent-brand-600"
                       checked={r.is_enabled}
                       disabled={isReadOnly}
                       onChange={(e) => toggle(r.endpoint_code, "is_enabled", e.target.checked)}
                     />
                     {r.is_enabled ? "BẬT (ON)" : "TẮT (OFF)"}
                   </label>
-                  <label className="mt-1 flex items-center gap-1.5 text-xs text-amber-600">
+                  <label className="mt-1 flex items-center gap-1.5 text-xs text-amber-400">
                     <input
                       type="checkbox"
+                      className="accent-brand-600"
                       checked={r.maintenance}
                       disabled={isReadOnly}
                       onChange={(e) => toggle(r.endpoint_code, "maintenance", e.target.checked)}
@@ -141,7 +143,7 @@ export default function Endpoints() {
             ))}
             {filtered.length === 0 && (
               <tr>
-                <td colSpan={6} className="py-6 text-center text-slate-400">
+                <td colSpan={6} className="py-6 text-center text-slate-500">
                   Chưa có Endpoint nào — khai báo trong code (internal/workspaces/{appCode}/routes.go) rồi deploy lại để nó xuất hiện ở
                   đây.
                 </td>
@@ -178,39 +180,39 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
     <Modal title={`Chi tiết Endpoint ${endpointCode} (chỉ đọc — khai báo trong code)`} onClose={onClose} wide>
       <ErrorBanner message={error} />
       {!detail ? (
-        <div className="text-sm text-slate-500">Đang tải...</div>
+        <div className="text-sm text-slate-400">Đang tải...</div>
       ) : (
         <div className="space-y-3 text-sm">
           <div className="grid grid-cols-2 gap-4">
             <div>
-              <div className="text-xs font-medium text-slate-500">HTTP Method</div>
+              <div className="text-xs font-medium text-slate-400">HTTP Method</div>
               <div className="font-mono">{detail.http_method}</div>
             </div>
             <div>
-              <div className="text-xs font-medium text-slate-500">Đường dẫn</div>
+              <div className="text-xs font-medium text-slate-400">Đường dẫn</div>
               <div className="font-mono">
                 /api/v1/{appCode}
                 {detail.route_path}
               </div>
             </div>
             <div>
-              <div className="text-xs font-medium text-slate-500">Mức xác thực</div>
+              <div className="text-xs font-medium text-slate-400">Mức xác thực</div>
               <div>{detail.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</div>
             </div>
             <div>
-              <div className="text-xs font-medium text-slate-500">Mô tả</div>
+              <div className="text-xs font-medium text-slate-400">Mô tả</div>
               <div>{detail.description || "—"}</div>
             </div>
           </div>
 
           <div>
-            <div className="mb-1 text-xs font-medium text-slate-500">Tham số Đầu vào (Request Body)</div>
+            <div className="mb-1 text-xs font-medium text-slate-400">Tham số Đầu vào (Request Body)</div>
             {detail.request_schema.length === 0 ? (
-              <div className="text-xs text-slate-400">Endpoint này không có tham số đầu vào.</div>
+              <div className="text-xs text-slate-500">Endpoint này không có tham số đầu vào.</div>
             ) : (
               <table className="w-full text-xs">
                 <thead>
-                  <tr className="border-b border-slate-100 text-left text-slate-500">
+                  <tr className="border-b border-white/5 text-left text-slate-400">
                     <th className="py-1 font-medium">Tên</th>
                     <th className="py-1 font-medium">Kiểu</th>
                     <th className="py-1 font-medium">Bắt buộc</th>
@@ -219,7 +221,7 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
                 </thead>
                 <tbody>
                   {detail.request_schema.map((p) => (
-                    <tr key={p.name} className="border-b border-slate-50">
+                    <tr key={p.name} className="border-b border-white/5">
                       <td className="py-1 font-mono">{p.name}</td>
                       <td className="py-1">{p.type}</td>
                       <td className="py-1">{p.required ? "Có" : "Không"}</td>
@@ -233,8 +235,8 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
 
           {detail.success_sample !== undefined && detail.success_sample !== null && (
             <div>
-              <div className="mb-1 text-xs font-medium text-slate-500">JSON mẫu Response Thành công</div>
-              <pre className="max-h-48 overflow-auto rounded-md bg-slate-900 p-3 text-xs text-slate-100">
+              <div className="mb-1 text-xs font-medium text-slate-400">JSON mẫu Response Thành công</div>
+              <pre className="max-h-48 overflow-auto rounded-xl bg-black/30 p-3 text-xs text-slate-100">
                 {JSON.stringify(detail.success_sample, null, 2)}
               </pre>
             </div>

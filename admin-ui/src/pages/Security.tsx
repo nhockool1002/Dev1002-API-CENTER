@@ -35,14 +35,14 @@ export default function Security() {
   }, [revealed]);
 
   if (!info) {
-    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-500">Đang tải...</div>;
+    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-400">Đang tải...</div>;
   }
 
   return (
     <div className="space-y-4">
       <div>
-        <h1 className="text-lg font-semibold text-slate-800">Bảo mật & Chữ ký App — {appCode}</h1>
-        <p className="text-sm text-slate-500">Quản lý app_id, xem/xoay vòng app_secret, cấu hình Rate Limit & Store ID.</p>
+        <h1 className="text-lg font-semibold text-slate-100">Bảo mật & Chữ ký App — {appCode}</h1>
+        <p className="text-sm text-slate-400">Quản lý app_id, xem/xoay vòng app_secret, cấu hình Rate Limit & Store ID.</p>
       </div>
 
       <ErrorBanner message={error} />
@@ -50,25 +50,25 @@ export default function Security() {
       <Card title="Thông tin Xác thực">
         <dl className="grid grid-cols-2 gap-4 text-sm">
           <div>
-            <dt className="text-xs font-medium text-slate-500">X-App-ID (công khai)</dt>
+            <dt className="text-xs font-medium text-slate-400">X-App-ID (công khai)</dt>
             <dd className="font-mono text-xs break-all">{info.app_id}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Trạng thái</dt>
+            <dt className="text-xs font-medium text-slate-400">Trạng thái</dt>
             <dd>
               <StatusBadge status={info.status} />
             </dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Primary App Secret</dt>
+            <dt className="text-xs font-medium text-slate-400">Primary App Secret</dt>
             <dd className="font-mono text-xs">{revealed ? revealed.secret : info.app_secret_masked}</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Rate Limit</dt>
+            <dt className="text-xs font-medium text-slate-400">Rate Limit</dt>
             <dd>{info.rate_limit_rpm} request/phút/thiết bị</dd>
           </div>
           <div>
-            <dt className="text-xs font-medium text-slate-500">Secondary Secret (Grace Period)</dt>
+            <dt className="text-xs font-medium text-slate-400">Secondary Secret (Grace Period)</dt>
             <dd>{info.secondary_secret_active ? `Còn hiệu lực đến ${info.secondary_secret_expires_at}` : "Không có"}</dd>
           </div>
         </dl>
@@ -113,10 +113,10 @@ export default function Security() {
 
       {rotated && (
         <Modal title="Xoay vòng App Secret thành công" onClose={() => setRotated(null)}>
-          <p className="mb-3 text-sm text-rose-600">
+          <p className="mb-3 text-sm text-rose-400">
             Lưu lại App Secret mới ngay — khóa cũ vẫn hoạt động song song đến {rotated.expiresAt}.
           </p>
-          <div className="rounded-md bg-slate-900 p-3 font-mono text-xs break-all text-slate-100">{rotated.secret}</div>
+          <div className="rounded-xl bg-black/30 p-3 font-mono text-xs break-all text-slate-100">{rotated.secret}</div>
           <div className="mt-4 text-right">
             <Button onClick={() => setRotated(null)}>Đã lưu lại, Đóng</Button>
           </div>
@@ -254,7 +254,7 @@ function RotateModal({
     <Modal title="Rotate Secret Key (Zero-Downtime)" onClose={onClose}>
       <form onSubmit={submit}>
         <ErrorBanner message={error} />
-        <p className="mb-3 text-xs text-slate-500">
+        <p className="mb-3 text-xs text-slate-400">
           Khóa hiện tại sẽ chuyển thành Secondary Secret và vẫn hoạt động trong Grace Period đã chọn, trong khi Primary Secret mới được sinh
           ngay lập tức.
         </p>

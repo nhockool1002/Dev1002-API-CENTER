@@ -33,28 +33,31 @@ export default function Login() {
   };
 
   return (
-    <div className="flex h-screen w-screen items-center justify-center bg-slate-50">
-      <form onSubmit={onSubmit} className="w-full max-w-sm rounded-lg border border-slate-200 bg-white p-6 shadow-sm">
+    <div className="app-backdrop flex h-screen w-screen items-center justify-center">
+      <form
+        onSubmit={onSubmit}
+        className="glass w-full max-w-sm rounded-2xl border border-border bg-surface/90 p-6 shadow-2xl shadow-black/40"
+      >
         <div className="mb-6 text-center">
-          <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-md bg-brand-600 text-sm font-bold text-white">
+          <div className="mx-auto mb-2 flex h-9 w-9 items-center justify-center rounded-xl bg-brand-600 text-sm font-bold text-slate-900 shadow-[0_0_20px_rgba(57,255,20,0.35)]">
             D
           </div>
-          <h1 className="text-base font-semibold text-slate-800">dev1002-api-center</h1>
-          <p className="text-xs text-slate-500">Admin Dashboard — Đăng nhập Bảo mật</p>
+          <h1 className="text-base font-semibold text-slate-100">dev1002-api-center</h1>
+          <p className="text-xs text-slate-400">Admin Dashboard — Đăng nhập Bảo mật</p>
         </div>
 
         <ErrorBanner message={error} />
 
         <label className="mb-3 block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">Email</span>
+          <span className="mb-1 block text-xs font-medium text-slate-300">Email</span>
           <Input type="email" required value={email} onChange={(e) => setEmail(e.target.value)} placeholder="admin@dev1002.local" />
         </label>
         <label className="mb-3 block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">Mật khẩu</span>
+          <span className="mb-1 block text-xs font-medium text-slate-300">Mật khẩu</span>
           <Input type="password" required value={password} onChange={(e) => setPassword(e.target.value)} />
         </label>
         <label className="mb-5 block">
-          <span className="mb-1 block text-xs font-medium text-slate-600">Mã OTP (Google Authenticator, 6 số)</span>
+          <span className="mb-1 block text-xs font-medium text-slate-300">Mã OTP (Google Authenticator, 6 số)</span>
           <Input
             inputMode="numeric"
             pattern="[0-9]{6}"
