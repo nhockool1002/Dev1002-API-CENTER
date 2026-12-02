@@ -143,3 +143,32 @@ export interface SimulateResult {
 
 export type ExportFormat = "md" | "postman" | "openapi";
 export type CredentialsMode = "masked" | "full";
+
+export interface DataColumn {
+  name: string;
+  data_type: string;
+  sensitive: boolean;
+}
+
+export interface DataTable {
+  table: string;
+  row_count: number;
+  pk_column: string;
+  row_actions_supported: boolean;
+  has_sensitive_columns: boolean;
+  columns: DataColumn[];
+}
+
+export interface DataRowsResult {
+  pk_column: string;
+  columns: DataColumn[];
+  rows: Record<string, unknown>[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface DataRowDetail {
+  pk_column: string;
+  row: Record<string, unknown>;
+}

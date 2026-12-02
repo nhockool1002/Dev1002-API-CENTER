@@ -76,6 +76,7 @@ export const api = {
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
   put: <T>(path: string, body?: unknown) => request<T>("PUT", path, body ?? {}),
   patch: <T>(path: string, body?: unknown) => request<T>("PATCH", path, body ?? {}),
+  del: <T>(path: string) => request<T>("DELETE", path),
   download: (path: string, body?: unknown) => request<{ blob: Blob; filename: string }>("POST", path, body ?? {}, { blob: true }),
   downloadGet: (path: string) => request<{ blob: Blob; filename: string }>("GET", path, undefined, { blob: true }),
 };

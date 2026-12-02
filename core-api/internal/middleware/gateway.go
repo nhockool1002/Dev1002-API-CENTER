@@ -247,6 +247,18 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 		var data interface{}
 		var handlerErr *apperrors.AppError
 		txErr := db.WithAppSchema(c.Context(), meta.SchemaName, func(tx pgx.Tx) error {
+			if ep.RequireUserJWT {
+				userID, _ := c.Locals("user_id").(string)
+				locked, lockErr := workspaces.IsUserLocked(c.Context(), tx, userID)
+				if lockErr != nil {
+					handlerErr = apperrors.ErrInternal
+					return handlerErr
+				}
+				if locked {
+					handlerErr = apperrors.ErrUserAccountLocked
+					return handlerErr
+				}
+			}
 			data, handlerErr = handler(c, tx, meta, ep, body)
 			if handlerErr != nil {
 				return handlerErr

@@ -65,6 +65,9 @@ func main() {
 	if err := workspaces.ApplyMigrations(ctx, db); err != nil {
 		log.Printf("apply app migrations: %v", err)
 	}
+	if err := workspaces.ApplyUserLockColumns(ctx, db); err != nil {
+		log.Printf("apply user lock columns: %v", err)
+	}
 	if err := workspaces.SyncEndpoints(ctx, db); err != nil {
 		log.Printf("sync endpoints: %v", err)
 	}

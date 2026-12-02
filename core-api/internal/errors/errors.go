@@ -26,6 +26,7 @@ var (
 	ErrNonceReused       = New(401, "SIG_NONCE_REUSED", "Mã định danh gói tin (X-Nonce) đã được sử dụng.")
 	ErrSignatureInvalid  = New(401, "SIG_VERIFICATION_FAILED", "Chữ ký số xác thực (X-Signature) không hợp lệ.")
 	ErrUserTokenInvalid  = New(401, "AUTH_USER_TOKEN_INVALID", "Phiên đăng nhập người dùng không hợp lệ/hết hạn.")
+	ErrUserAccountLocked = New(403, "AUTH_USER_ACCOUNT_LOCKED", "Tài khoản người dùng đã bị khoá do vi phạm chính sách.")
 	ErrCrossAccessDenied = New(403, "WSP_CROSS_ACCESS_DENIED", "Ứng dụng không có quyền truy cập workspace này.")
 	ErrAppSuspended      = New(403, "WSP_APP_SUSPENDED", "Ứng dụng tạm thời bị đình chỉ truy cập hệ thống.")
 	ErrEndpointNotFound  = New(404, "WSP_ENDPOINT_NOT_FOUND", "Endpoint không tồn tại hoặc chưa kích hoạt.")

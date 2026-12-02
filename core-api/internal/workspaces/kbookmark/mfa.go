@@ -21,6 +21,11 @@ import (
 const mfaRateLimitPerSecond = 2
 
 func init() {
+	// Data Browser của Admin Dashboard (internal/admin/data.go) tra registry này để KHÔNG
+	// BAO GIỜ hiển thị nội dung thật của cột này — chỉ được xoá nguyên dòng nếu cần can
+	// thiệp, giữ đúng nguyên tắc zero-knowledge đã chốt (10_SECURITY_HARDENING_MFA.md).
+	workspaces.RegisterSensitiveColumn(appCode, "mfa_data", "data")
+
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
 		AppCode:        appCode,
 		EndpointCode:   "GET_MFA_DATA",

@@ -8,6 +8,12 @@ CREATE TABLE IF NOT EXISTS users (
     device_id   VARCHAR(128) UNIQUE,
     email       VARCHAR(150),
     extra_meta  JSONB NOT NULL DEFAULT '{}'::jsonb,
+    -- Khoá tài khoản do vi phạm chính sách (Admin Dashboard -> Data Browser) — xem
+    -- internal/workspaces/userlock.go. App đã tồn tại trước khi 3 cột này ra đời được
+    -- backfill bởi ApplyUserLockColumns lúc server khởi động, không cần sửa gì ở đây.
+    locked_at     TIMESTAMPTZ,
+    locked_reason VARCHAR(500),
+    locked_by     VARCHAR(255),
     created_at  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
 );

@@ -69,6 +69,9 @@ export default function Apps() {
                     <Link to={`/apps/${a.app_code}/security`} className="text-brand-600 hover:underline">
                       Bảo mật
                     </Link>
+                    <Link to={`/apps/${a.app_code}/data`} className="text-brand-600 hover:underline">
+                      Dữ liệu
+                    </Link>
                   </div>
                 </td>
               </tr>

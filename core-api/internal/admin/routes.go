@@ -60,4 +60,19 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Put("/storage/settings", mw.RequireRole(adminauth.RoleSuperAdmin), h.UpdateStorageSettings)
 	authed.Post("/storage/test", mw.RequireRole(adminauth.RoleSuperAdmin), h.TestStorageConnection)
 	authed.Get("/apps/:app_code/storage/files", mw.RequireAppScope(), h.ListAppStorageFiles)
+
+	// Data Browser: truy cập trực tiếp dữ liệu trong schema riêng của app (phân tích/khảo
+	// sát) và can thiệp dữ liệu vi phạm chính sách. Xem là RequireAppScope() (mọi role được
+	// gán, kể cả Developer, giống xem Endpoints); sửa/xoá/khoá user giới hạn Super Admin
+	// & App Manager (giống Reveal/Rotate Secret) — Developer chỉ đọc.
+	data := authed.Group("/apps/:app_code/data", mw.RequireAppScope())
+	data.Get("/tables", h.ListDataTables)
+	data.Get("/tables/:table/rows", h.ListDataRows)
+	data.Get("/tables/:table/rows/:id", h.GetDataRow)
+	dataWrite := mw.RequireRole(adminauth.RoleSuperAdmin, adminauth.RoleAppManager)
+	data.Patch("/tables/:table/rows/:id", dataWrite, h.UpdateDataRow)
+	data.Delete("/tables/:table/rows/:id", dataWrite, h.DeleteDataRow)
+
+	authed.Post("/apps/:app_code/users/:user_id/lock", mw.RequireAppScope(), dataWrite, h.LockUser)
+	authed.Post("/apps/:app_code/users/:user_id/unlock", mw.RequireAppScope(), dataWrite, h.UnlockUser)
 }
