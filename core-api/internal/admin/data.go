@@ -29,10 +29,124 @@ import (
 
 const sensitiveMask = "••••••• (dữ liệu mã hoá đầu-cuối — không thể xem)"
 
+// labelColumnCandidates — khi 1 cột là khoá ngoại (FK), ta JOIN sang bảng được tham chiếu
+// để lấy thêm 1 cột "tên hiển thị" dễ đọc (VD: user_id -> users.display_name), giúp biết
+// "của user nào" thay vì chỉ thấy UUID. Thử lần lượt theo thứ tự ưu tiên, dùng cột đầu
+// tiên có thật trong bảng đó (generic, không app nào phải tự khai báo).
+var labelColumnCandidates = []string{"display_name", "username", "name", "email", "device_id", "title"}
+
 type columnMeta struct {
 	Name      string `json:"name"`
 	DataType  string `json:"data_type"`
 	Sensitive bool   `json:"sensitive"`
+}
+
+// fkLabel mô tả 1 khoá ngoại của bảng đang xem, cùng cột "tên hiển thị" đã chọn được trên
+// bảng được tham chiếu (rỗng nếu bảng đó không có cột nào phù hợp để hiển thị).
+type fkLabel struct {
+	Column      string
+	RefSchema   string
+	RefTable    string
+	RefColumn   string
+	LabelColumn string
+}
+
+// foreignKeyLabels introspect pg_catalog (information_schema) để tìm mọi khoá ngoại của
+// bảng, rồi với mỗi khoá ngoại, chọn 1 cột "tên hiển thị" trên bảng được tham chiếu.
+func (h *Handlers) foreignKeyLabels(c *fiber.Ctx, schema, table string) ([]fkLabel, error) {
+	rows, err := h.DB.Pool.Query(c.Context(), `
+		SELECT kcu.column_name, ccu.table_schema, ccu.table_name, ccu.column_name
+		FROM information_schema.table_constraints tc
+		JOIN information_schema.key_column_usage kcu
+			ON tc.constraint_name = kcu.constraint_name AND tc.table_schema = kcu.table_schema
+		JOIN information_schema.constraint_column_usage ccu
+			ON ccu.constraint_name = tc.constraint_name AND ccu.table_schema = tc.table_schema
+		WHERE tc.constraint_type = 'FOREIGN KEY' AND tc.table_schema = $1 AND tc.table_name = $2
+		ORDER BY kcu.ordinal_position`, schema, table)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+
+	var out []fkLabel
+	for rows.Next() {
+		var fk fkLabel
+		if err := rows.Scan(&fk.Column, &fk.RefSchema, &fk.RefTable, &fk.RefColumn); err != nil {
+			return nil, err
+		}
+		label, err := h.pickLabelColumn(c, fk.RefSchema, fk.RefTable)
+		if err != nil {
+			return nil, err
+		}
+		if label == "" {
+			continue
+		}
+		fk.LabelColumn = label
+		out = append(out, fk)
+	}
+	return out, nil
+}
+
+func (h *Handlers) pickLabelColumn(c *fiber.Ctx, schema, table string) (string, error) {
+	rows, err := h.DB.Pool.Query(c.Context(), `
+		SELECT column_name FROM information_schema.columns WHERE table_schema = $1 AND table_name = $2`, schema, table)
+	if err != nil {
+		return "", err
+	}
+	defer rows.Close()
+	existing := map[string]bool{}
+	for rows.Next() {
+		var col string
+		if err := rows.Scan(&col); err != nil {
+			return "", err
+		}
+		existing[col] = true
+	}
+	for _, cand := range labelColumnCandidates {
+		if existing[cand] {
+			return cand, nil
+		}
+	}
+	return "", nil
+}
+
+// applyLabelJoins ghép JOIN cho mọi khoá ngoại tìm được vào 1 câu SELECT đã có sẵn, trả về
+// identifier bảng chính (có alias "t" — bắt buộc dùng alias này khi tham chiếu cột bảng
+// chính để tránh trùng tên cột với bảng được JOIN, VD cả 2 bảng đều có "created_at") cùng
+// đoạn JOIN SQL và đoạn SELECT bổ sung cho các cột "tên hiển thị".
+func applyLabelJoins(schema, table string, fkLabels []fkLabel) (mainIdent, joinSQL, extraSelect string) {
+	mainIdent = pgx.Identifier{schema, table}.Sanitize() + " t"
+	var joins []string
+	for i, fk := range fkLabels {
+		alias := "fk" + strconv.Itoa(i)
+		refIdent := pgx.Identifier{fk.RefSchema, fk.RefTable}.Sanitize() + " " + alias
+		joins = append(joins, "LEFT JOIN "+refIdent+" ON t."+pgx.Identifier{fk.Column}.Sanitize()+" = "+alias+"."+pgx.Identifier{fk.RefColumn}.Sanitize())
+		labelAlias := fk.Column + "__label"
+		extraSelect += ", " + alias + "." + pgx.Identifier{fk.LabelColumn}.Sanitize() + " AS " + pgx.Identifier{labelAlias}.Sanitize()
+	}
+	if len(joins) > 0 {
+		joinSQL = " " + strings.Join(joins, " ")
+	}
+	return mainIdent, joinSQL, extraSelect
+}
+
+// extractLabels tách các giá trị "tên hiển thị" đã JOIN được (cột ảo "<col>__label") ra
+// khỏi map dòng dữ liệu thật, gộp vào 1 khoá "_labels" riêng — để frontend biết đây là dữ
+// liệu tham khảo (ai đó), không phải cột thật của bảng (không hiển thị như 1 field có thể
+// sửa trong Data Browser).
+func extractLabels(row map[string]any, fkLabels []fkLabel) {
+	labels := map[string]any{}
+	for _, fk := range fkLabels {
+		key := fk.Column + "__label"
+		v, ok := row[key]
+		delete(row, key)
+		if ok && v != nil {
+			labels[fk.Column] = v
+		}
+	}
+	if len(labels) > 0 {
+		row["_labels"] = labels
+	}
 }
 
 type tableMeta struct {
@@ -220,13 +334,18 @@ func (h *Handlers) ListDataRows(c *fiber.Ctx) error {
 	}
 	q := strings.TrimSpace(c.Query("q"))
 
-	ident := pgx.Identifier{schema, table}.Sanitize()
+	fkLabels, err := h.foreignKeyLabels(c, schema, table)
+	if err != nil {
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+	mainIdent, joinSQL, extraSelect := applyLabelJoins(schema, table, fkLabels)
+
 	var args []interface{}
 	where := ""
 	if q != "" {
 		var ors []string
 		for _, col := range cols {
-			colIdent := pgx.Identifier{col.Name}.Sanitize()
+			colIdent := "t." + pgx.Identifier{col.Name}.Sanitize()
 			ors = append(ors, colIdent+"::text ILIKE $1")
 		}
 		if len(ors) > 0 {
@@ -236,16 +355,17 @@ func (h *Handlers) ListDataRows(c *fiber.Ctx) error {
 	}
 
 	var total int64
-	if err := h.DB.Pool.QueryRow(c.Context(), "SELECT COUNT(*) FROM "+ident+where, args...).Scan(&total); err != nil {
+	if err := h.DB.Pool.QueryRow(c.Context(), "SELECT COUNT(*) FROM "+mainIdent+joinSQL+where, args...).Scan(&total); err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
 
 	orderBy := ""
 	if pkCol != "" {
-		orderBy = " ORDER BY " + pgx.Identifier{pkCol}.Sanitize() + " DESC"
+		orderBy = " ORDER BY t." + pgx.Identifier{pkCol}.Sanitize() + " DESC"
 	}
 	args = append(args, limit, (page-1)*limit)
-	query := "SELECT * FROM " + ident + where + orderBy + " LIMIT $" + strconv.Itoa(len(args)-1) + " OFFSET $" + strconv.Itoa(len(args))
+	query := "SELECT t.*" + extraSelect + " FROM " + mainIdent + joinSQL + where + orderBy +
+		" LIMIT $" + strconv.Itoa(len(args)-1) + " OFFSET $" + strconv.Itoa(len(args))
 
 	rows, err := h.DB.Pool.Query(c.Context(), query, args...)
 	if err != nil {
@@ -257,6 +377,7 @@ func (h *Handlers) ListDataRows(c *fiber.Ctx) error {
 	}
 	for i := range maps {
 		maps[i] = maskRow(normalizeRow(maps[i]), sensitive)
+		extractLabels(maps[i], fkLabels)
 	}
 
 	return response.Success(c, "Danh sách dữ liệu.", fiber.Map{
@@ -277,9 +398,13 @@ func (h *Handlers) GetDataRow(c *fiber.Ctx) error {
 		return response.Fail(c, apperrors.New(422, "DATA_NO_PK", "Bảng này không có đúng 1 cột khoá chính, không hỗ trợ xem theo dòng."))
 	}
 
-	ident := pgx.Identifier{schema, table}.Sanitize()
-	pkIdent := pgx.Identifier{pkCol}.Sanitize()
-	rows, err := h.DB.Pool.Query(c.Context(), "SELECT * FROM "+ident+" WHERE "+pkIdent+" = $1", id)
+	fkLabels, err := h.foreignKeyLabels(c, schema, table)
+	if err != nil {
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+	mainIdent, joinSQL, extraSelect := applyLabelJoins(schema, table, fkLabels)
+	pkIdent := "t." + pgx.Identifier{pkCol}.Sanitize()
+	rows, err := h.DB.Pool.Query(c.Context(), "SELECT t.*"+extraSelect+" FROM "+mainIdent+joinSQL+" WHERE "+pkIdent+" = $1", id)
 	if err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
@@ -291,8 +416,10 @@ func (h *Handlers) GetDataRow(c *fiber.Ctx) error {
 		return response.Fail(c, apperrors.ErrNotFound)
 	}
 
+	row := maskRow(normalizeRow(maps[0]), sensitive)
+	extractLabels(row, fkLabels)
 	h.auditLog(c, claimsFrom(c).Email, "DATA_VIEW_ROW", appCode, map[string]interface{}{"table": table, "pk_column": pkCol, "pk_value": id})
-	return response.Success(c, "Chi tiết bản ghi.", fiber.Map{"pk_column": pkCol, "row": maskRow(normalizeRow(maps[0]), sensitive)})
+	return response.Success(c, "Chi tiết bản ghi.", fiber.Map{"pk_column": pkCol, "row": row})
 }
 
 type updateDataRowRequest struct {

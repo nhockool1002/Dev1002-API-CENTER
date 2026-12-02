@@ -201,23 +201,32 @@ function TableRowsPanel({
                   const pkValue = String(row[pkCol] ?? "");
                   const locked = isUsersTable && row["locked_at"] != null;
                   const rowBg = locked ? "bg-rose-50/70" : idx % 2 === 1 ? "bg-slate-50/60" : "bg-white";
+                  const labels = row["_labels"] as Record<string, unknown> | undefined;
                   return (
                     <tr key={pkValue || idx} className={rowBg}>
-                      {result.columns.map((c) => (
-                        <td
-                          key={c.name}
-                          title={formatCell(row[c.name])}
-                          className="max-w-[220px] truncate border-b border-slate-100 py-2 pl-3 pr-3 font-mono text-slate-700"
-                        >
-                          {c.name === "locked_at" && locked ? (
-                            <span className="rounded-full bg-rose-100 px-2 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
-                              Đã khoá
-                            </span>
-                          ) : (
-                            formatCell(row[c.name])
-                          )}
-                        </td>
-                      ))}
+                      {result.columns.map((c) => {
+                        const label = labels?.[c.name];
+                        return (
+                          <td
+                            key={c.name}
+                            title={label != null ? `${formatCell(row[c.name])} — ${String(label)}` : formatCell(row[c.name])}
+                            className="max-w-[220px] truncate border-b border-slate-100 py-2 pl-3 pr-3 font-mono text-slate-700"
+                          >
+                            {c.name === "locked_at" && locked ? (
+                              <span className="rounded-full bg-rose-100 px-2 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                                Đã khoá
+                              </span>
+                            ) : (
+                              <>
+                                {formatCell(row[c.name])}
+                                {label != null && (
+                                  <span className="ml-1 font-sans text-[10px] font-normal text-slate-400">({String(label)})</span>
+                                )}
+                              </>
+                            )}
+                          </td>
+                        );
+                      })}
                       <td
                         className={`whitespace-nowrap border-b border-slate-100 py-1.5 pl-3 pr-3 text-right ${rowBg}`}
                       >
@@ -348,36 +357,40 @@ function RowDetailModal({
       ) : (
         <>
         <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
-          {Object.entries(detail.row).map(([col, value]) => {
-            const isPK = col === detail.pk_column;
-            const isSensitive = typeof value === "string" && value.includes("mã hoá đầu-cuối");
-            const display = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
-            const locked = isPK || isSensitive || isReadOnly;
-            return (
-              <div key={col} className="flex items-center gap-3 px-3 py-2">
-                <div className="flex w-40 shrink-0 items-center gap-1 font-mono text-xs text-slate-500">
-                  {col}
-                  {isPK && (
-                    <span className="rounded bg-slate-100 px-1 py-0.5 font-sans text-[9px] font-semibold uppercase text-slate-500">
-                      PK
-                    </span>
+          {Object.entries(detail.row)
+            .filter(([col]) => col !== "_labels")
+            .map(([col, value]) => {
+              const isPK = col === detail.pk_column;
+              const isSensitive = typeof value === "string" && value.includes("mã hoá đầu-cuối");
+              const display = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
+              const locked = isPK || isSensitive || isReadOnly;
+              const label = (detail.row["_labels"] as Record<string, unknown> | undefined)?.[col];
+              return (
+                <div key={col} className="flex items-center gap-3 px-3 py-2">
+                  <div className="flex w-40 shrink-0 items-center gap-1 font-mono text-xs text-slate-500">
+                    {col}
+                    {isPK && (
+                      <span className="rounded bg-slate-100 px-1 py-0.5 font-sans text-[9px] font-semibold uppercase text-slate-500">
+                        PK
+                      </span>
+                    )}
+                    {isSensitive && <span title="Dữ liệu mã hoá đầu-cuối">🔒</span>}
+                  </div>
+                  <input
+                    className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
+                    defaultValue={display}
+                    disabled={locked}
+                    onChange={(e) => setEdits((prev) => ({ ...prev, [col]: e.target.value }))}
+                  />
+                  {label != null && <span className="shrink-0 font-sans text-xs text-slate-400">({String(label)})</span>}
+                  {!locked && (
+                    <Button variant="secondary" disabled={saving === col} onClick={() => save(col)}>
+                      Lưu
+                    </Button>
                   )}
-                  {isSensitive && <span title="Dữ liệu mã hoá đầu-cuối">🔒</span>}
                 </div>
-                <input
-                  className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
-                  defaultValue={display}
-                  disabled={locked}
-                  onChange={(e) => setEdits((prev) => ({ ...prev, [col]: e.target.value }))}
-                />
-                {!locked && (
-                  <Button variant="secondary" disabled={saving === col} onClick={() => save(col)}>
-                    Lưu
-                  </Button>
-                )}
-              </div>
-            );
-          })}
+              );
+            })}
         </div>
         <div className="pt-3 text-right">
           <Button variant="secondary" onClick={onClose}>
