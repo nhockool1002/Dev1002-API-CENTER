@@ -8,6 +8,7 @@ import (
 	"time"
 
 	"github.com/gofiber/fiber/v2"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
@@ -58,13 +59,24 @@ func init() {
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
 		AppCode: appCode, EndpointCode: "SEARCH_DOCUMENTS", HTTPMethod: "GET", RoutePath: "/documents",
-		Description: "Full-text search + filter cho trang danh mục/kết quả tìm kiếm.", AuthLevel: "APP_SIGN",
+		Description: "Full-text search + filter (q, category/category_id, subject/subject_id, format, document_type, " +
+			"school_year, has_answer) cho trang danh mục/kết quả tìm kiếm.", AuthLevel: "APP_SIGN",
 		SuccessSample: map[string]interface{}{"total": 128, "page": 1, "items": []interface{}{map[string]interface{}{
-			"id": "uuid", "slug": "/tai-lieu/thpt/toan/de-thi-toan-12-ma-115-2026", "title": "Đề thi Toán 12 mã đề 115 (2026)",
+			"id": "uuid", "slug": "de-thi-toan-12-ma-115-2026-a1b2c3d4", "title": "Đề thi Toán 12 mã đề 115 (2026)",
 			"has_answer": true, "download_count": 540, "rating_avg": 4.6, "cover_image_url": "...",
+			"category_id": "uuid", "category": "THPT", "subject_id": "uuid", "subject": "Toán",
+			"format": "PDF", "description": "...",
 		}}},
-		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-02", Note: "Khởi tạo tìm kiếm tài liệu."}},
-		Handler:   handleSearchDocuments,
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "VAL_INVALID_PARAMETERS", HTTPStatus: 422, Message: "category_id/subject_id không đúng định dạng UUID."},
+		},
+		Changelog: []workspaces.ChangelogEntry{
+			{Version: "1.0.0", Date: "2026-12-02", Note: "Khởi tạo tìm kiếm tài liệu."},
+			{Version: "1.1.0", Date: "2026-12-03", Note: "Trả thêm category_id/category/subject_id/subject/format/description mỗi item; " +
+				"hỗ trợ lọc qua category_id/subject_id (UUID) hoặc category/subject (tên/slug); " +
+				"category_id/subject_id sai định dạng trả 422 thay vì crash 500."},
+		},
+		Handler: handleSearchDocuments,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -178,12 +190,51 @@ func publicOrPresignedURL(ctx context.Context, key string) (string, error) {
 	return storage.PresignGetObject(ctx, set, key, time.Hour)
 }
 
-func documentSearchItem(c *fiber.Ctx, d *documentRecord) map[string]interface{} {
+// documentSearchItem gắn kèm category/subject (tên hiển thị, lấy qua JOIN taxonomy_nodes trong
+// handleSearchDocuments) bên cạnh category_id/subject_id — frontend cần cả 2 để vừa hiển thị vừa
+// gom nhóm theo taxonomy (xem bug report "SEARCH_DOCUMENTS thiếu dữ liệu phân loại").
+func documentSearchItem(c *fiber.Ctx, d *documentRecord, categoryName, subjectName *string) map[string]interface{} {
 	coverURL, _ := publicOrPresignedURL(c.Context(), strOrNilString(d.coverImageR2Key))
 	return map[string]interface{}{
-		"id": d.id, "slug": d.slug, "title": d.title, "has_answer": d.hasAnswer,
+		"id": d.id, "slug": d.slug, "title": d.title, "description": d.description, "has_answer": d.hasAnswer,
 		"download_count": d.downloadCount, "rating_avg": d.ratingAvg, "cover_image_url": nullableString(coverURL),
+		"category_id": strOrNil(d.levelID), "category": strOrNil(categoryName),
+		"subject_id": strOrNil(d.subjectID), "subject": strOrNil(subjectName),
+		"format": strOrNil(d.fileFormat),
 	}
+}
+
+// noMatchFilterUUID là UUID không thể tồn tại thật — dùng làm filter khi client chỉ định
+// category/subject/document_type nhưng không khớp danh mục nào, để trả về 0 kết quả một cách rõ
+// ràng (KHÔNG được âm thầm bỏ qua filter, đó chính là gốc của bug đã báo cáo trước).
+const noMatchFilterUUID = "00000000-0000-0000-0000-000000000000"
+
+// resolveTaxonomyFilterID nhận "level" param của client — có thể là UUID (category_id/subject_id
+// hợp lệ) hoặc tên/slug hiển thị (category/subject) — và trả về đúng 1 taxonomy_node id ở
+// taxonomyLevel khớp, tùy chọn giới hạn theo parent_id (dùng để disambiguate subject trùng tên
+// giữa nhiều Bậc học, ví dụ "Tiếng Anh" tồn tại dưới cả Tiểu học/THCS/THPT/Ngoại ngữ).
+func resolveTaxonomyFilterID(ctx context.Context, tx pgx.Tx, raw string, taxonomyLevel int, parentID string) string {
+	if raw == "" {
+		return ""
+	}
+	if _, err := uuid.Parse(raw); err == nil {
+		return raw
+	}
+	var id string
+	var lookupErr error
+	if parentID != "" && parentID != noMatchFilterUUID {
+		lookupErr = tx.QueryRow(ctx,
+			`SELECT id FROM taxonomy_nodes WHERE level = $1 AND parent_id = $2 AND (lower(slug) = lower($3) OR name ILIKE $3) LIMIT 1`,
+			taxonomyLevel, parentID, raw).Scan(&id)
+	} else {
+		lookupErr = tx.QueryRow(ctx,
+			`SELECT id FROM taxonomy_nodes WHERE level = $1 AND (lower(slug) = lower($2) OR name ILIKE $2) LIMIT 1`,
+			taxonomyLevel, raw).Scan(&id)
+	}
+	if lookupErr != nil {
+		return noMatchFilterUUID
+	}
+	return id
 }
 
 func strOrNilString(p *string) string {
@@ -220,8 +271,6 @@ func documentDetailItem(c *fiber.Ctx, d *documentRecord) map[string]interface{} 
 
 func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
 	q := c.Query("q")
-	level := c.Query("level")
-	subject := c.Query("subject")
 	documentType := c.Query("document_type")
 	schoolYear := c.Query("school_year")
 	hasAnswerStr := c.Query("has_answer")
@@ -235,31 +284,54 @@ func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 		pageSize = 20
 	}
 
-	// "category" là tên tham số client THẬT SỰ dùng (web frontend, xem src/lib/api-client.ts +
-	// src/app/api/documents/route.ts của repo TramTaiLieu247/web) để lọc theo Bậc học — khác với
-	// "level" (slug tài liệu Order Format nội bộ, không có client nào thực sự gọi). Trước đây
-	// "category" không được đọc ở đây nên bộ lọc danh mục trên trang danh sách không có tác dụng
-	// (bug đã được báo cáo và xác nhận: category=THCS/THPT/... trả total/items giống hệt baseline).
-	// Nhận giá trị dạng slug ("thcs") hoặc tên hiển thị ("THCS", "Tiểu học") đều được, resolve
-	// sang level_id. Nếu client CHỈ ĐỊNH category nhưng không khớp Bậc học nào, trả 0 kết quả
-	// (không được âm thầm bỏ qua filter — đó chính là bug).
-	if level == "" {
-		if category := c.Query("category"); category != "" {
-			var resolvedLevelID string
-			lookupErr := tx.QueryRow(c.Context(),
-				`SELECT id FROM taxonomy_nodes WHERE level = 1 AND (lower(slug) = lower($1) OR name ILIKE $1) LIMIT 1`,
-				category).Scan(&resolvedLevelID)
-			if lookupErr == nil {
-				level = resolvedLevelID
-			} else {
-				level = "00000000-0000-0000-0000-000000000000"
-			}
+	// category_id/subject_id là tham số "khẳng định UUID" — client gọi trực tiếp bằng id thật
+	// (lấy từ LIST_TAXONOMY) nên sai định dạng ở đây luôn là lỗi của client, trả 422 rõ ràng chứ
+	// không để Postgres ::uuid cast crash thành 500 (bug report "Vấn đề 3").
+	categoryIDParam := c.Query("category_id")
+	if categoryIDParam != "" {
+		if _, err := uuid.Parse(categoryIDParam); err != nil {
+			return nil, apperrors.New(422, "VAL_INVALID_PARAMETERS", "category_id không đúng định dạng UUID.")
+		}
+	}
+	subjectIDParam := c.Query("subject_id")
+	if subjectIDParam != "" {
+		if _, err := uuid.Parse(subjectIDParam); err != nil {
+			return nil, apperrors.New(422, "VAL_INVALID_PARAMETERS", "subject_id không đúng định dạng UUID.")
 		}
 	}
 
-	// "format" cùng lý do: client thật lọc theo file_format (PDF/DOCX/PPTX/XLSX) qua tên tham số
-	// "format", trước đây hoàn toàn không có logic filter theo cột file_format trong WHERE —
-	// bug thứ 2 cùng gốc, báo trong cùng report (format=PDF/DOCX không ảnh hưởng kết quả).
+	// "category"/"level" lọc theo Bậc học (taxonomy level=1): nhận UUID (category_id cũ gọi qua
+	// "level") HOẶC tên/slug hiển thị ("THCS", "Tiểu học") — không khớp danh mục nào thì trả 0
+	// kết quả (không âm thầm bỏ qua filter), KHÔNG crash. Thứ tự ưu tiên khi client gửi nhiều alias
+	// cùng lúc: category_id > level > category.
+	level := categoryIDParam
+	if level == "" {
+		if rawLevel := c.Query("level"); rawLevel != "" {
+			level = resolveTaxonomyFilterID(c.Context(), tx, rawLevel, 1, "")
+		} else if category := c.Query("category"); category != "" {
+			level = resolveTaxonomyFilterID(c.Context(), tx, category, 1, "")
+		}
+	}
+
+	// "subject" cùng cơ chế, lọc theo Môn học (taxonomy level=2) — nhận UUID (subject_id) hoặc
+	// tên/slug ("Tiếng Anh"); khi đã resolve được level, giới hạn tra cứu theo đúng Bậc học đó để
+	// phân biệt các Môn trùng tên giữa nhiều Bậc học (ví dụ "Tiếng Anh" tồn tại dưới cả Tiểu
+	// học/THCS/THPT/Ngoại ngữ) — tránh khớp nhầm sang môn của bậc khác.
+	subjectRaw := subjectIDParam
+	if subjectRaw == "" {
+		subjectRaw = c.Query("subject")
+	}
+	subject := resolveTaxonomyFilterID(c.Context(), tx, subjectRaw, 2, level)
+
+	// document_type: chỉ nhận UUID (chưa có yêu cầu lọc theo tên); giá trị không phải UUID coi
+	// như không khớp danh mục nào (0 kết quả) thay vì để ::uuid cast crash.
+	if documentType != "" {
+		if _, err := uuid.Parse(documentType); err != nil {
+			documentType = noMatchFilterUUID
+		}
+	}
+
+	// "format" lọc theo file_format (PDF/DOCX/PPTX/XLSX) — tên tham số client thật sự dùng.
 	format := c.Query("format")
 
 	where := `WHERE status = 'published'
@@ -277,20 +349,38 @@ func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 		return nil, apperrors.ErrInternal
 	}
 
-	orderBy := "created_at DESC"
+	orderBy := "documents.created_at DESC"
 	switch sort {
 	case "most_downloaded":
-		orderBy = "download_count DESC"
+		orderBy = "documents.download_count DESC"
 	case "rating":
-		orderBy = "rating_avg DESC, rating_count DESC"
+		orderBy = "documents.rating_avg DESC, documents.rating_count DESC"
 	case "relevance":
 		if q != "" {
-			orderBy = "ts_rank(search_vector, websearch_to_tsquery('simple', $1)) DESC"
+			orderBy = "ts_rank(documents.search_vector, websearch_to_tsquery('simple', $1)) DESC"
 		}
 	}
 
-	rows, err := tx.Query(c.Context(), fmt.Sprintf(`SELECT %s FROM documents %s ORDER BY %s LIMIT %d OFFSET %d`,
-		documentColumns, where, orderBy, pageSize, (page-1)*pageSize), args...)
+	// Cần JOIN taxonomy_nodes 2 lần (category + subject) để trả tên hiển thị cùng mỗi item (bug
+	// report "Vấn đề 1"). documents và taxonomy_nodes trùng tên cột id/slug/created_at nên dùng 1
+	// danh sách cột riêng, luôn qua tiền tố "documents." — KHÔNG tái dùng documentColumns dùng
+	// chung cho fetchDocumentBySlug/fetchDocumentByID (các hàm đó không JOIN, không có nguy cơ
+	// đụng cột).
+	const searchListingColumns = `documents.id, documents.slug, documents.title, documents.description,
+		documents.level_id, documents.subject_id, documents.document_type_id, documents.school_year,
+		documents.page_count, documents.file_format, documents.has_answer, documents.r2_key,
+		documents.cover_image_r2_key, documents.source_name, documents.source_url, documents.tags,
+		documents.source, documents.status, documents.copyright_risk, documents.uploader_id,
+		documents.download_count, documents.view_count, documents.rating_avg, documents.rating_count,
+		documents.takedown, documents.published_at, documents.created_at, documents.updated_at,
+		cat.name, subj.name`
+
+	rows, err := tx.Query(c.Context(), fmt.Sprintf(
+		`SELECT %s FROM documents
+			LEFT JOIN taxonomy_nodes cat ON cat.id = documents.level_id
+			LEFT JOIN taxonomy_nodes subj ON subj.id = documents.subject_id
+			%s ORDER BY %s LIMIT %d OFFSET %d`,
+		searchListingColumns, where, orderBy, pageSize, (page-1)*pageSize), args...)
 	if err != nil {
 		return nil, apperrors.ErrInternal
 	}
@@ -298,11 +388,16 @@ func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 
 	items := []map[string]interface{}{}
 	for rows.Next() {
-		d, err := scanDocument(rows)
-		if err != nil {
+		var d documentRecord
+		var categoryName, subjectName *string
+		if err := rows.Scan(&d.id, &d.slug, &d.title, &d.description, &d.levelID, &d.subjectID, &d.documentTypeID,
+			&d.schoolYear, &d.pageCount, &d.fileFormat, &d.hasAnswer, &d.r2Key, &d.coverImageR2Key, &d.sourceName,
+			&d.sourceURL, &d.tags, &d.source, &d.status, &d.copyrightRisk, &d.uploaderID, &d.downloadCount,
+			&d.viewCount, &d.ratingAvg, &d.ratingCount, &d.takedown, &d.publishedAt, &d.createdAt, &d.updatedAt,
+			&categoryName, &subjectName); err != nil {
 			return nil, apperrors.ErrInternal
 		}
-		items = append(items, documentSearchItem(c, d))
+		items = append(items, documentSearchItem(c, &d, categoryName, subjectName))
 	}
 	return map[string]interface{}{"total": total, "page": page, "items": items}, nil
 }
