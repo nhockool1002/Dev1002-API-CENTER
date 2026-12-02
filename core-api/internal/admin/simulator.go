@@ -6,7 +6,6 @@ import (
 	"fmt"
 	"io"
 	"net/http"
-	"net/url"
 	"sort"
 	"strconv"
 	"strings"
@@ -106,6 +105,9 @@ func (h *Handlers) Simulate(c *fiber.Ctx) error {
 	return response.Success(c, "Tính toán chữ ký thành công.", result)
 }
 
+// sortedQueryFromMap PHẢI dùng cùng quy ước escape với gateway thật (xem
+// cryptoutil.RFC3986QueryEscape) — nếu không, Simulator sẽ tự ký/tự verify "khớp" với chính
+// nó (cùng một lỗi ở cả 2 đầu che mất bug) nhưng lệch với client thật bên ngoài.
 func sortedQueryFromMap(q map[string]string) string {
 	if len(q) == 0 {
 		return ""
@@ -117,7 +119,7 @@ func sortedQueryFromMap(q map[string]string) string {
 	sort.Strings(keys)
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
-		parts = append(parts, url.QueryEscape(k)+"="+url.QueryEscape(q[k]))
+		parts = append(parts, cryptoutil.RFC3986QueryEscape(k)+"="+cryptoutil.RFC3986QueryEscape(q[k]))
 	}
 	return strings.Join(parts, "&")
 }

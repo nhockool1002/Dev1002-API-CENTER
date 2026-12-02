@@ -101,6 +101,14 @@ func EndpointResolver(store *workspaces.AppStore) fiber.Handler {
 
 // sortedQueryString sắp xếp tham số query theo thứ tự bảng chữ cái ASCII tăng dần
 // và encode chuẩn URL (mục 5.3): a=1&b=2. Query rỗng -> chuỗi rỗng "".
+//
+// Dùng cryptoutil.RFC3986QueryEscape (KHÔNG phải url.QueryEscape) để encode lại key/value:
+// url.QueryEscape theo chuẩn application/x-www-form-urlencoded, encode dấu cách thành '+',
+// trong khi mọi client ký chữ ký (JS encodeURIComponent, v.v.) đều dùng RFC 3986 — dấu cách ->
+// '%20'. Lệch quy ước này khiến canonical string server tái tạo khác byte so với canonical
+// string client đã ký bất cứ khi nào query value chứa khoảng trắng, dẫn tới
+// SIG_VERIFICATION_FAILED dù chữ ký client tính hoàn toàn đúng (bug đã được báo cáo và xác
+// nhận tái hiện bằng request thật).
 func sortedQueryString(raw string) string {
 	values, err := url.ParseQuery(raw)
 	if err != nil || len(values) == 0 {
@@ -114,7 +122,7 @@ func sortedQueryString(raw string) string {
 	parts := make([]string, 0, len(keys))
 	for _, k := range keys {
 		for _, v := range values[k] {
-			parts = append(parts, url.QueryEscape(k)+"="+url.QueryEscape(v))
+			parts = append(parts, cryptoutil.RFC3986QueryEscape(k)+"="+cryptoutil.RFC3986QueryEscape(v))
 		}
 	}
 	return strings.Join(parts, "&")

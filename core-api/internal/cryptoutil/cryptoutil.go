@@ -14,6 +14,7 @@ import (
 	"encoding/hex"
 	"fmt"
 	"io"
+	"strings"
 )
 
 // Encryptor mã hóa/giải mã dữ liệu nhạy cảm bằng AES-256-GCM với khóa cố định
@@ -106,6 +107,39 @@ func SHA256Hex(data []byte) string {
 // CanonicalString ghép 6 dòng theo đúng thứ tự mục 5.3: method, path, sorted query, timestamp, nonce, body hash.
 func CanonicalString(method, path, sortedQuery, timestamp, nonce, bodySHA256Hex string) string {
 	return method + "\n" + path + "\n" + sortedQuery + "\n" + timestamp + "\n" + nonce + "\n" + bodySHA256Hex
+}
+
+// RFC3986QueryEscape percent-encodes s identically to JavaScript's encodeURIComponent: every
+// byte except the RFC 3986 unreserved set (A-Z a-z 0-9 - _ . ! ~ * ' ( )) becomes %XX — space
+// included (-> %20, never '+'). Any party that builds a canonical string to sign/verify a
+// request (gateway middleware, Admin Simulator, client SDKs) MUST use this exact escaping —
+// Go's stdlib url.QueryEscape instead encodes space as '+' (application/x-www-form-urlencoded
+// convention), which silently breaks HMAC verification for any query value containing a space
+// while leaving space-free values (even non-ASCII ones) unaffected.
+func RFC3986QueryEscape(s string) string {
+	var b strings.Builder
+	b.Grow(len(s))
+	for i := 0; i < len(s); i++ {
+		c := s[i]
+		if isRFC3986Unreserved(c) {
+			b.WriteByte(c)
+		} else {
+			fmt.Fprintf(&b, "%%%02X", c)
+		}
+	}
+	return b.String()
+}
+
+func isRFC3986Unreserved(c byte) bool {
+	switch {
+	case c >= 'A' && c <= 'Z', c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		return true
+	}
+	switch c {
+	case '-', '_', '.', '!', '~', '*', '\'', '(', ')':
+		return true
+	}
+	return false
 }
 
 // SignHMACSHA256 trả về chữ ký X-Signature dạng hex thường.
