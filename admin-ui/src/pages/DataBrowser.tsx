@@ -38,38 +38,42 @@ export default function DataBrowser() {
       <ErrorBanner message={error} />
 
       <Card>
-        <table className="w-full text-sm">
+        <table className="w-full border-separate border-spacing-0 text-sm">
           <thead>
-            <tr className="border-b border-slate-100 text-left text-xs text-slate-500">
-              <th className="py-2 font-medium">Bảng</th>
-              <th className="py-2 font-medium">Số dòng</th>
-              <th className="py-2 font-medium">Khoá chính</th>
-              <th className="py-2 font-medium">Ghi chú</th>
-              <th className="py-2 font-medium"></th>
+            <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-400">
+              <th className="border-b border-slate-200 py-2.5 pr-3">Bảng</th>
+              <th className="border-b border-slate-200 py-2.5 pr-3">Số dòng</th>
+              <th className="border-b border-slate-200 py-2.5 pr-3">Khoá chính</th>
+              <th className="border-b border-slate-200 py-2.5 pr-3">Ghi chú</th>
+              <th className="border-b border-slate-200 py-2.5"></th>
             </tr>
           </thead>
           <tbody>
             {(tables ?? []).map((t) => (
-              <tr key={t.table} className="border-b border-slate-50">
-                <td className="py-2 font-mono text-xs font-semibold">{t.table}</td>
-                <td className="py-2">{t.row_count}</td>
-                <td className="py-2 font-mono text-xs">{t.pk_column || "—"}</td>
-                <td className="py-2">
-                  {t.has_sensitive_columns && (
-                    <span className="rounded bg-indigo-100 px-1.5 py-0.5 text-[10px] font-medium text-indigo-700">
-                      Có cột mã hoá đầu-cuối
-                    </span>
-                  )}
-                  {!t.row_actions_supported && (
-                    <span className="ml-1 rounded bg-slate-100 px-1.5 py-0.5 text-[10px] font-medium text-slate-600">
-                      Không hỗ trợ xem/sửa/xoá theo dòng
-                    </span>
-                  )}
+              <tr key={t.table} className="group cursor-pointer hover:bg-slate-50" onClick={() => setSelected(t.table)}>
+                <td className="border-b border-slate-100 py-2.5 pr-3 font-mono text-xs font-semibold text-slate-700">
+                  {t.table}
                 </td>
-                <td className="py-2 text-right">
-                  <button className="text-xs font-medium text-brand-600 hover:underline" onClick={() => setSelected(t.table)}>
-                    Mở bảng
-                  </button>
+                <td className="border-b border-slate-100 py-2.5 pr-3 tabular-nums text-slate-600">{t.row_count}</td>
+                <td className="border-b border-slate-100 py-2.5 pr-3 font-mono text-xs text-slate-500">
+                  {t.pk_column || "—"}
+                </td>
+                <td className="border-b border-slate-100 py-2.5 pr-3">
+                  <div className="flex flex-wrap gap-1">
+                    {t.has_sensitive_columns && (
+                      <span className="rounded-full bg-indigo-50 px-2 py-0.5 text-[10px] font-medium text-indigo-700">
+                        🔒 Có cột mã hoá đầu-cuối
+                      </span>
+                    )}
+                    {!t.row_actions_supported && (
+                      <span className="rounded-full bg-slate-100 px-2 py-0.5 text-[10px] font-medium text-slate-600">
+                        Không hỗ trợ xem/sửa/xoá theo dòng
+                      </span>
+                    )}
+                  </div>
+                </td>
+                <td className="border-b border-slate-100 py-2.5 text-right">
+                  <span className="text-xs font-medium text-brand-600 group-hover:underline">Mở bảng →</span>
                 </td>
               </tr>
             ))}
@@ -174,17 +178,20 @@ function TableRowsPanel({
         <div className="text-sm text-slate-500">Đang tải...</div>
       ) : (
         <>
-          <div className="max-h-[50vh] overflow-auto">
-            <table className="w-full text-xs">
+          <div className="max-h-[55vh] overflow-auto rounded-md border border-slate-200">
+            <table className="w-full border-separate border-spacing-0 text-xs">
               <thead>
-                <tr className="border-b border-slate-100 text-left text-slate-500">
+                <tr className="text-left text-slate-500">
                   {result.columns.map((c) => (
-                    <th key={c.name} className="whitespace-nowrap py-1.5 pr-3 font-medium">
+                    <th
+                      key={c.name}
+                      className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 py-2 pl-3 pr-3 font-medium"
+                    >
                       {c.name}
                       {c.sensitive && <span className="ml-1 text-indigo-600">🔒</span>}
                     </th>
                   ))}
-                  <th className="sticky right-0 bg-white py-1.5 pl-3 pr-1 font-medium shadow-[-4px_0_4px_-4px_rgba(0,0,0,0.15)]">
+                  <th className="sticky top-0 z-10 whitespace-nowrap border-b border-slate-200 bg-slate-50 py-2 pl-3 pr-3 text-right font-medium">
                     Hành động
                   </th>
                 </tr>
@@ -193,28 +200,50 @@ function TableRowsPanel({
                 {result.rows.map((row, idx) => {
                   const pkValue = String(row[pkCol] ?? "");
                   const locked = isUsersTable && row["locked_at"] != null;
+                  const rowBg = locked ? "bg-rose-50/70" : idx % 2 === 1 ? "bg-slate-50/60" : "bg-white";
                   return (
-                    <tr key={pkValue || idx} className="border-b border-slate-50 align-top">
+                    <tr key={pkValue || idx} className={rowBg}>
                       {result.columns.map((c) => (
-                        <td key={c.name} className="max-w-[220px] truncate py-1.5 pr-3 font-mono">
-                          {formatCell(row[c.name])}
+                        <td
+                          key={c.name}
+                          title={formatCell(row[c.name])}
+                          className="max-w-[220px] truncate border-b border-slate-100 py-2 pl-3 pr-3 font-mono text-slate-700"
+                        >
+                          {c.name === "locked_at" && locked ? (
+                            <span className="rounded-full bg-rose-100 px-2 py-0.5 font-sans text-[10px] font-semibold text-rose-700">
+                              Đã khoá
+                            </span>
+                          ) : (
+                            formatCell(row[c.name])
+                          )}
                         </td>
                       ))}
-                      <td className="sticky right-0 bg-white py-1.5 pl-3 pr-1 shadow-[-4px_0_4px_-4px_rgba(0,0,0,0.15)]">
-                        <div className="flex flex-col items-start gap-1 font-sans font-medium">
+                      <td
+                        className={`whitespace-nowrap border-b border-slate-100 py-1.5 pl-3 pr-3 text-right ${rowBg}`}
+                      >
+                        <div className="flex items-center justify-end gap-1 font-sans">
                           {rowActionsSupported && (
-                            <button className="text-brand-600 hover:underline" onClick={() => setViewingID(pkValue)}>
+                            <button
+                              className="rounded px-1.5 py-0.5 font-medium text-brand-600 hover:bg-brand-50"
+                              onClick={() => setViewingID(pkValue)}
+                            >
                               Xem/Sửa
                             </button>
                           )}
-                          {rowActionsSupported && !isReadOnly && (
-                            <button className="text-rose-600 hover:underline" onClick={() => remove(pkValue)}>
-                              Xoá
+                          {isUsersTable && !isReadOnly && (
+                            <button
+                              className="rounded px-1.5 py-0.5 font-medium text-amber-600 hover:bg-amber-50"
+                              onClick={() => lockUser(pkValue, locked)}
+                            >
+                              {locked ? "Mở khoá" : "Khoá"}
                             </button>
                           )}
-                          {isUsersTable && !isReadOnly && (
-                            <button className="text-amber-600 hover:underline" onClick={() => lockUser(pkValue, locked)}>
-                              {locked ? "Mở khoá" : "Khoá tài khoản"}
+                          {rowActionsSupported && !isReadOnly && (
+                            <button
+                              className="rounded px-1.5 py-0.5 font-medium text-rose-600 hover:bg-rose-50"
+                              onClick={() => remove(pkValue)}
+                            >
+                              Xoá
                             </button>
                           )}
                         </div>
@@ -317,17 +346,26 @@ function RowDetailModal({
       {!detail ? (
         <div className="text-sm text-slate-500">Đang tải...</div>
       ) : (
-        <div className="space-y-2">
+        <>
+        <div className="divide-y divide-slate-100 rounded-md border border-slate-200">
           {Object.entries(detail.row).map(([col, value]) => {
             const isPK = col === detail.pk_column;
             const isSensitive = typeof value === "string" && value.includes("mã hoá đầu-cuối");
             const display = typeof value === "object" && value !== null ? JSON.stringify(value) : String(value ?? "");
             const locked = isPK || isSensitive || isReadOnly;
             return (
-              <div key={col} className="flex items-center gap-2">
-                <div className="w-40 shrink-0 font-mono text-xs text-slate-500">{col}</div>
+              <div key={col} className="flex items-center gap-3 px-3 py-2">
+                <div className="flex w-40 shrink-0 items-center gap-1 font-mono text-xs text-slate-500">
+                  {col}
+                  {isPK && (
+                    <span className="rounded bg-slate-100 px-1 py-0.5 font-sans text-[9px] font-semibold uppercase text-slate-500">
+                      PK
+                    </span>
+                  )}
+                  {isSensitive && <span title="Dữ liệu mã hoá đầu-cuối">🔒</span>}
+                </div>
                 <input
-                  className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs disabled:bg-slate-50 disabled:text-slate-400"
+                  className="flex-1 rounded-md border border-slate-300 px-2 py-1 text-xs disabled:border-slate-200 disabled:bg-slate-50 disabled:text-slate-400"
                   defaultValue={display}
                   disabled={locked}
                   onChange={(e) => setEdits((prev) => ({ ...prev, [col]: e.target.value }))}
@@ -340,12 +378,13 @@ function RowDetailModal({
               </div>
             );
           })}
-          <div className="pt-2 text-right">
-            <Button variant="secondary" onClick={onClose}>
-              Đóng
-            </Button>
-          </div>
         </div>
+        <div className="pt-3 text-right">
+          <Button variant="secondary" onClick={onClose}>
+            Đóng
+          </Button>
+        </div>
+        </>
       )}
     </Modal>
   );
