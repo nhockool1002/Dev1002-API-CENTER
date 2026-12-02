@@ -78,7 +78,7 @@ func EndpointResolver(store *workspaces.AppStore) fiber.Handler {
 		meta := c.Locals("app_meta").(*workspaces.AppMeta)
 		path := endpointPathFromURL(c.Path(), meta.AppCode)
 
-		ep, err := store.GetEndpoint(c.Context(), meta.AppID, c.Method(), path)
+		ep, pathParams, err := store.GetEndpoint(c.Context(), meta.AppID, c.Method(), path)
 		if err != nil {
 			if err == workspaces.ErrEndpointNotFound {
 				return response.Fail(c, apperrors.ErrEndpointNotFound)
@@ -94,6 +94,7 @@ func EndpointResolver(store *workspaces.AppStore) fiber.Handler {
 
 		c.Locals("endpoint_meta", ep)
 		c.Locals("endpoint_code", ep.EndpointCode)
+		c.Locals("path_params", pathParams)
 		return c.Next()
 	}
 }

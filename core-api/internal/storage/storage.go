@@ -17,6 +17,7 @@ import (
 	"github.com/aws/aws-sdk-go-v2/credentials"
 	"github.com/aws/aws-sdk-go-v2/service/s3"
 	"github.com/aws/aws-sdk-go-v2/service/s3/types"
+	"github.com/aws/smithy-go"
 	"github.com/jackc/pgx/v5"
 
 	"dev1002-api-center/core-api/internal/cryptoutil"
@@ -282,6 +283,72 @@ func PutObject(ctx context.Context, set *Settings, key string, data []byte) erro
 		return fmt.Errorf("put object %q: %w", key, err)
 	}
 	return nil
+}
+
+// PresignPutObject tạo URL tạm thời (presigned PUT) để client tự upload file thẳng lên R2,
+// không qua app server (tránh double-hop băng thông cho file lớn/nhiều file cùng lúc).
+// Client phải PUT đúng key này, với đúng Content-Type đã khai báo lúc xin presigned URL.
+func PresignPutObject(ctx context.Context, set *Settings, key, contentType string, expiresIn time.Duration) (string, error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return "", err
+	}
+	presignClient := s3.NewPresignClient(client)
+	req, err := presignClient.PresignPutObject(ctx, &s3.PutObjectInput{
+		Bucket:      aws.String(set.Bucket),
+		Key:         aws.String(key),
+		ContentType: aws.String(contentType),
+	}, s3.WithPresignExpires(expiresIn))
+	if err != nil {
+		return "", fmt.Errorf("presign put object %q: %w", key, err)
+	}
+	return req.URL, nil
+}
+
+// PresignGetObject tạo URL tải tạm thời (presigned GET) cho 1 object riêng tư trong bucket
+// dùng chung — dùng khi cần phát link tải có thời hạn thay vì public-read vĩnh viễn.
+func PresignGetObject(ctx context.Context, set *Settings, key string, expiresIn time.Duration) (string, error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return "", err
+	}
+	presignClient := s3.NewPresignClient(client)
+	req, err := presignClient.PresignGetObject(ctx, &s3.GetObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+	}, s3.WithPresignExpires(expiresIn))
+	if err != nil {
+		return "", fmt.Errorf("presign get object %q: %w", key, err)
+	}
+	return req.URL, nil
+}
+
+// HeadObject kiểm tra 1 object có thực sự tồn tại trong bucket chưa (dùng để xác minh
+// client đã PUT xong file lên presigned URL trước khi tạo record phụ thuộc vào nó).
+func HeadObject(ctx context.Context, set *Settings, key string) (bool, error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return false, err
+	}
+	_, err = client.HeadObject(ctx, &s3.HeadObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		var notFound *types.NotFound
+		if errors.As(err, &notFound) {
+			return false, nil
+		}
+		var apiErr smithy.APIError
+		// R2 trả lỗi chung "NotFound" (status 404) không luôn map đúng vào types.NotFound
+		// của SDK tùy phiên bản — kiểm tra thêm theo mã lỗi API để không coi nhầm lỗi
+		// kết nối thật (hết hạn khóa, bucket sai...) thành "chưa upload".
+		if errors.As(err, &apiErr) && (apiErr.ErrorCode() == "NotFound" || apiErr.ErrorCode() == "404") {
+			return false, nil
+		}
+		return false, fmt.Errorf("head object %q: %w", key, err)
+	}
+	return true, nil
 }
 
 // DeleteObject xoá vĩnh viễn 1 object theo key đầy đủ bên trong bucket dùng chung.

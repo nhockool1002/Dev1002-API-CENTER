@@ -16,3 +16,14 @@ func IsUniqueViolation(err error) bool {
 	}
 	return false
 }
+
+// IsForeignKeyViolation báo true nếu lỗi Postgres là vi phạm ràng buộc FOREIGN KEY
+// (SQLSTATE 23503) — dùng khi xóa 1 bản ghi đang được tham chiếu ở nơi khác (VD: xóa danh
+// mục đang có tài liệu gắn vào) để trả lỗi nghiệp vụ rõ ràng thay vì SYS_INTERNAL_ERROR.
+func IsForeignKeyViolation(err error) bool {
+	var pgErr *pgconn.PgError
+	if errors.As(err, &pgErr) {
+		return pgErr.Code == "23503"
+	}
+	return false
+}
