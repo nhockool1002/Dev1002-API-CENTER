@@ -7,11 +7,14 @@ import { Button, Card, ErrorBanner, Field, Input, Modal, StatusBadge } from "../
 
 // SCR-03: Danh sách & Tạo App — quản lý Workspaces, khởi tạo PostgreSQL Schema độc lập.
 export default function Apps() {
-  const { user } = useAuth();
+  const { user, isReadOnly } = useAuth();
   const [apps, setApps] = useState<AppSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
   const [created, setCreated] = useState<CreateAppResult | null>(null);
+  const [editingCode, setEditingCode] = useState<string | null>(null);
+  const [editName, setEditName] = useState("");
+  const [saving, setSaving] = useState(false);
 
   const load = () => {
     api
@@ -21,6 +24,27 @@ export default function Apps() {
   };
 
   useEffect(load, []);
+
+  const startEdit = (a: AppSummary) => {
+    setEditingCode(a.app_code);
+    setEditName(a.app_name);
+    setError(null);
+  };
+
+  const saveEdit = async (appCode: string) => {
+    const name = editName.trim();
+    if (!name) return;
+    setSaving(true);
+    try {
+      await api.patch(`/admin/apps/${appCode}`, { app_name: name });
+      setEditingCode(null);
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không thể cập nhật tên ứng dụng.");
+    } finally {
+      setSaving(false);
+    }
+  };
 
   return (
     <div className="space-y-4">
@@ -51,7 +75,44 @@ export default function Apps() {
             {apps?.map((a) => (
               <tr key={a.app_code} className="border-b border-slate-50">
                 <td className="py-2 font-mono text-xs">{a.app_code}</td>
-                <td className="py-2 font-medium">{a.app_name}</td>
+                <td className="py-2 font-medium">
+                  {editingCode === a.app_code ? (
+                    <div className="flex items-center gap-2">
+                      <Input
+                        autoFocus
+                        value={editName}
+                        onChange={(e) => setEditName(e.target.value)}
+                        onKeyDown={(e) => {
+                          if (e.key === "Enter") saveEdit(a.app_code);
+                          if (e.key === "Escape") setEditingCode(null);
+                        }}
+                      />
+                      <button
+                        className="text-xs font-medium text-brand-600 hover:underline disabled:opacity-50"
+                        disabled={saving}
+                        onClick={() => saveEdit(a.app_code)}
+                      >
+                        Lưu
+                      </button>
+                      <button className="text-xs font-medium text-slate-500 hover:underline" onClick={() => setEditingCode(null)}>
+                        Hủy
+                      </button>
+                    </div>
+                  ) : (
+                    <div className="group/name flex items-center gap-2">
+                      <span>{a.app_name}</span>
+                      {!isReadOnly && (
+                        <button
+                          className="text-xs text-slate-400 opacity-0 hover:text-brand-600 group-hover/name:opacity-100"
+                          title="Sửa tên ứng dụng"
+                          onClick={() => startEdit(a)}
+                        >
+                          ✎
+                        </button>
+                      )}
+                    </div>
+                  )}
+                </td>
                 <td className="py-2 font-mono text-xs text-slate-500">{a.schema_name}</td>
                 <td className="py-2 text-xs text-slate-500">
                   {a.android_package && <div>Android: {a.android_package}</div>}

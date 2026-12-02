@@ -24,6 +24,7 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Get("/apps", h.ListApps)
 	authed.Post("/apps", mw.RequireRole(adminauth.RoleSuperAdmin), h.CreateApp)
 	authed.Get("/apps/:app_code", mw.RequireAppScope(), h.GetApp)
+	authed.Patch("/apps/:app_code", mw.RequireAppScope(), mw.RequireWrite(), h.UpdateApp)
 
 	// SCR-04: Quản lý API Workspace. Endpoint được khai báo trong code (xem
 	// internal/workspaces/{app_code}/routes.go) và tự đồng bộ lúc server khởi động —

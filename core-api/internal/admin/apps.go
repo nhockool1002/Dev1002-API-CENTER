@@ -4,6 +4,7 @@ import (
 	"errors"
 	"path/filepath"
 	"regexp"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -180,6 +181,35 @@ func (h *Handlers) GetApp(c *fiber.Ctx) error {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
 	return response.Success(c, "Chi tiết ứng dụng.", a)
+}
+
+type updateAppRequest struct {
+	AppName string `json:"app_name"`
+}
+
+// UpdateApp — sửa tên hiển thị (app_name) của ứng dụng. app_code/schema_name là định danh
+// kỹ thuật gắn với Schema DB & cặp khoá ký số, không cho đổi sau khi tạo.
+func (h *Handlers) UpdateApp(c *fiber.Ctx) error {
+	appCode := c.Params("app_code")
+	var req updateAppRequest
+	if err := c.BodyParser(&req); err != nil {
+		return response.Fail(c, apperrors.ErrInvalidJSON)
+	}
+	req.AppName = strings.TrimSpace(req.AppName)
+	if req.AppName == "" {
+		return response.Fail(c, apperrors.ErrInvalidParameters, response.FieldError{Field: "app_name", Reason: "Tên ứng dụng là bắt buộc."})
+	}
+
+	tag, err := h.DB.Pool.Exec(c.Context(), `UPDATE core.apps SET app_name=$1, updated_at=NOW() WHERE app_code=$2`, req.AppName, appCode)
+	if err != nil {
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+	if tag.RowsAffected() == 0 {
+		return response.Fail(c, apperrors.ErrNotFound)
+	}
+
+	h.auditLog(c, claimsFrom(c).Email, "UPDATE_APP_NAME", appCode, map[string]interface{}{"app_name": req.AppName})
+	return response.Success(c, "Đã cập nhật tên ứng dụng.", fiber.Map{"app_code": appCode, "app_name": req.AppName})
 }
 
 func isUniqueViolation(err error) bool {
