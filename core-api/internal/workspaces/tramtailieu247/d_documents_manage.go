@@ -192,10 +192,18 @@ func handleCreateDocument(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 	return map[string]interface{}{"id": id, "status": docStatusPendingEditor}, nil
 }
 
-// documentSlug tạo slug duy nhất "/tai-lieu/{slug}-{8 ký tự đầu uuid}" từ title — tránh đụng
-// slug cũ khi 2 tài liệu trùng tên.
+// documentSlug tạo slug duy nhất "{slug}-{8 ký tự đầu uuid}" từ title — tránh đụng slug cũ khi
+// 2 tài liệu trùng tên.
+//
+// PHẢI là 1 segment URL sạch, KHÔNG chứa "/": GET_DOCUMENT_DETAIL (route "/documents/:slug")
+// so khớp slug theo đúng 1 segment path (xem MatchRoutePath, endpoint_store.go) — một slug có
+// chứa "/" (như bản cũ "/tai-lieu/{slug}-{uuid8}") không bao giờ khớp được với :slug, khiến
+// endpoint này 404 TRAM_DOCUMENT_NOT_FOUND với MỌI tài liệu (bug đã được báo cáo và xác nhận).
+// Tiền tố trang "/tai-lieu/" là quy ước route của frontend, không phải một phần của slug lưu
+// trữ — xem handleGetSEOSitemapEntries (j_seo.go) nơi tiền tố này được ghép vào khi build URL
+// đầy đủ cho sitemap.
 func documentSlug(title string) string {
-	return "/tai-lieu/" + slugify(title) + "-" + newUUID()[:8]
+	return slugify(title) + "-" + newUUID()[:8]
 }
 
 func handleUpdateDocument(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {

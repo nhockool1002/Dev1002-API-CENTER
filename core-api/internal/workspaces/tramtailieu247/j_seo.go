@@ -60,6 +60,12 @@ func handleGetSEOSitemapEntries(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta
 		if err := rows.Scan(&slug, &updatedAt); err != nil {
 			return nil, apperrors.ErrInternal
 		}
+		// documents.slug là 1 segment sạch (xem documentSlug, d_documents_manage.go) — ghép
+		// tiền tố trang "/tai-lieu/" ở đây để sitemap vẫn trả URL đầy đủ như trước.
+		// software.slug vốn đã là route riêng (không có tiền tố này), giữ nguyên.
+		if entryType != "software" {
+			slug = "/tai-lieu/" + slug
+		}
 		items = append(items, map[string]interface{}{"slug": slug, "updated_at": updatedAt})
 	}
 	return map[string]interface{}{"total": total, "items": items}, nil

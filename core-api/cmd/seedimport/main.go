@@ -189,7 +189,9 @@ func importOne(ctx context.Context, db *database.DB, schema string, set *storage
 			return fmt.Errorf("put object: %w", perr)
 		}
 
-		slug := "/tai-lieu/" + slugify(item.Title) + "-" + uuid.NewString()[:8]
+		// 1 segment sạch, KHÔNG chứa "/" — phải khớp cùng quy ước với documentSlug()
+		// (d_documents_manage.go): GET_DOCUMENT_DETAIL so khớp slug theo đúng 1 segment path.
+		slug := slugify(item.Title) + "-" + uuid.NewString()[:8]
 		row := tx.QueryRow(ctx, `
 			INSERT INTO documents (slug, title, description, level_id, subject_id, document_type_id, school_year,
 				has_answer, r2_key, source_name, source_url, tags, source, status, copyright_risk, content_hash)
