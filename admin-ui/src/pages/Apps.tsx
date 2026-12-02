@@ -48,34 +48,39 @@ export default function Apps() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-slate-100">Danh sách Ứng dụng (Workspaces)</h1>
           <p className="text-sm text-slate-400">Mỗi ứng dụng sở hữu một PostgreSQL Schema &amp; cặp khóa ký số riêng biệt.</p>
         </div>
-        {user?.role === "super_admin" && <Button onClick={() => setShowCreate(true)}>+ Tạo Ứng dụng Mới</Button>}
+        {user?.role === "super_admin" && (
+          <Button className="self-start sm:self-auto" onClick={() => setShowCreate(true)}>
+            + Tạo Ứng dụng Mới
+          </Button>
+        )}
       </div>
 
       <ErrorBanner message={error} />
 
       <Card>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-white/5 text-left text-xs text-slate-400">
-              <th className="py-2 font-medium">App Code</th>
-              <th className="py-2 font-medium">Tên ứng dụng</th>
-              <th className="py-2 font-medium">Schema DB</th>
-              <th className="py-2 font-medium">Store Identifiers</th>
-              <th className="py-2 font-medium">Trạng thái</th>
-              <th className="py-2 font-medium">API</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">App Code</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Tên ứng dụng</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Schema DB</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Store Identifiers</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Trạng thái</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">API</th>
               <th className="py-2 font-medium" />
             </tr>
           </thead>
           <tbody>
             {apps?.map((a) => (
               <tr key={a.app_code} className="border-b border-white/5">
-                <td className="py-2 font-mono text-xs">{a.app_code}</td>
-                <td className="py-2 font-medium">
+                <td className="py-2 pr-4 font-mono text-xs">{a.app_code}</td>
+                <td className="py-2 pr-4 font-medium">
                   {editingCode === a.app_code ? (
                     <div className="flex items-center gap-2">
                       <Input
@@ -113,15 +118,15 @@ export default function Apps() {
                     </div>
                   )}
                 </td>
-                <td className="py-2 font-mono text-xs text-slate-400">{a.schema_name}</td>
-                <td className="py-2 text-xs text-slate-400">
+                <td className="py-2 pr-4 font-mono text-xs text-slate-400">{a.schema_name}</td>
+                <td className="py-2 pr-4 text-xs text-slate-400">
                   {a.android_package && <div>Android: {a.android_package}</div>}
                   {a.ios_bundle_id && <div>iOS: {a.ios_bundle_id}</div>}
                 </td>
-                <td className="py-2">
+                <td className="py-2 pr-4">
                   <StatusBadge status={a.status} />
                 </td>
-                <td className="py-2">{a.endpoint_count}</td>
+                <td className="py-2 pr-4">{a.endpoint_count}</td>
                 <td className="py-2 text-right">
                   <div className="flex justify-end gap-3 text-xs font-medium">
                     <Link to={`/apps/${a.app_code}/endpoints`} className="text-brand-600 hover:underline">
@@ -146,6 +151,7 @@ export default function Apps() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {showCreate && (

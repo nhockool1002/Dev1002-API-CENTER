@@ -63,23 +63,24 @@ export default function Overview() {
       </div>
 
       <Card title="Dung lượng từng Schema (PostgreSQL)">
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[560px] text-sm">
           <thead>
             <tr className="border-b border-white/5 text-left text-xs text-slate-400">
-              <th className="py-2 font-medium">App Code</th>
-              <th className="py-2 font-medium">Tên ứng dụng</th>
-              <th className="py-2 font-medium">Schema</th>
-              <th className="py-2 font-medium">Trạng thái</th>
-              <th className="py-2 font-medium">Dung lượng</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">App Code</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Tên ứng dụng</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Schema</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Trạng thái</th>
+              <th className="py-2 font-medium whitespace-nowrap">Dung lượng</th>
             </tr>
           </thead>
           <tbody>
             {schemas.map((s) => (
               <tr key={s.app_code} className="border-b border-white/5">
-                <td className="py-2 font-mono text-xs">{s.app_code}</td>
-                <td className="py-2">{s.app_name}</td>
-                <td className="py-2 font-mono text-xs text-slate-400">{s.schema_name}</td>
-                <td className="py-2">
+                <td className="py-2 pr-4 font-mono text-xs">{s.app_code}</td>
+                <td className="py-2 pr-4">{s.app_name}</td>
+                <td className="py-2 pr-4 font-mono text-xs text-slate-400">{s.schema_name}</td>
+                <td className="py-2 pr-4">
                   <StatusBadge status={s.status} />
                 </td>
                 <td className="py-2">{formatBytes(s.size_bytes)}</td>
@@ -94,6 +95,7 @@ export default function Overview() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   );

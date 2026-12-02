@@ -33,7 +33,7 @@ export default function Login() {
   };
 
   return (
-    <div className="app-backdrop flex h-screen w-screen items-center justify-center">
+    <div className="app-backdrop flex h-screen w-screen items-center justify-center px-4">
       <form
         onSubmit={onSubmit}
         className="glass w-full max-w-sm rounded-2xl border border-border bg-surface/90 p-6 shadow-2xl shadow-black/40"

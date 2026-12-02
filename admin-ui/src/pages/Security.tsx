@@ -48,7 +48,7 @@ export default function Security() {
       <ErrorBanner message={error} />
 
       <Card title="Thông tin Xác thực">
-        <dl className="grid grid-cols-2 gap-4 text-sm">
+        <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
           <div>
             <dt className="text-xs font-medium text-slate-400">X-App-ID (công khai)</dt>
             <dd className="font-mono text-xs break-all">{info.app_id}</dd>
@@ -73,7 +73,7 @@ export default function Security() {
           </div>
         </dl>
         {canManageSecret && (
-          <div className="mt-4 flex gap-2">
+          <div className="mt-4 flex flex-wrap gap-2">
             <Button variant="secondary" onClick={() => setShowReveal(true)}>
               Hiện App Secret (60s)
             </Button>

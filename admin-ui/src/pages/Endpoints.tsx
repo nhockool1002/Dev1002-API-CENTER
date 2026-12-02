@@ -51,7 +51,7 @@ export default function Endpoints() {
 
   return (
     <div className="space-y-4">
-      <div className="flex items-center justify-between">
+      <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
         <div>
           <h1 className="text-lg font-semibold text-slate-100">
             Workspace: {appCode} <span className="font-mono text-sm text-slate-500">(app_code: {appCode})</span>
@@ -60,7 +60,7 @@ export default function Endpoints() {
             Danh sách API Endpoints khai báo trong code của ứng dụng này — xuất hiện tự động, không khai báo thủ công.
           </p>
         </div>
-        <div className="flex gap-2">
+        <div className="flex flex-wrap gap-2">
           <Button variant="secondary" onClick={downloadOrderFormat}>
             Tải Order Format API Mới
           </Button>
@@ -76,25 +76,26 @@ export default function Endpoints() {
         <div className="mb-3">
           <Input placeholder="Tìm kiếm API (Mã, Path)..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
-        <table className="w-full text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[760px] text-sm">
           <thead>
             <tr className="border-b border-white/5 text-left text-xs text-slate-400">
-              <th className="py-2 font-medium">Mã API</th>
-              <th className="py-2 font-medium">Method</th>
-              <th className="py-2 font-medium">Đường dẫn Endpoint</th>
-              <th className="py-2 font-medium">Auth Level</th>
-              <th className="py-2 font-medium">Trạng thái</th>
-              <th className="py-2 font-medium">Hành động</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Mã API</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Method</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Đường dẫn Endpoint</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Auth Level</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Trạng thái</th>
+              <th className="py-2 font-medium whitespace-nowrap">Hành động</th>
             </tr>
           </thead>
           <tbody>
             {filtered.map((r) => (
               <tr key={r.endpoint_code} className="border-b border-white/5 align-top">
-                <td className="py-2 font-mono text-xs font-semibold">{r.endpoint_code}</td>
-                <td className="py-2">
+                <td className="py-2 pr-4 font-mono text-xs font-semibold">{r.endpoint_code}</td>
+                <td className="py-2 pr-4">
                   <span className="rounded bg-white/10 px-1.5 py-0.5 font-mono text-xs">{r.http_method}</span>
                 </td>
-                <td className="py-2">
+                <td className="py-2 pr-4">
                   <div className="font-mono text-xs">
                     /api/v1/{appCode}
                     {r.route_path}
@@ -106,8 +107,8 @@ export default function Endpoints() {
                     </span>
                   )}
                 </td>
-                <td className="py-2 text-xs">{r.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</td>
-                <td className="py-2">
+                <td className="py-2 pr-4 text-xs">{r.auth_level === "APP_SIGN_USER_JWT" ? "App Sign + User JWT" : "App Sign"}</td>
+                <td className="py-2 pr-4">
                   <label className="flex items-center gap-1.5 text-xs">
                     <input
                       type="checkbox"
@@ -151,6 +152,7 @@ export default function Endpoints() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       <StorageFilesPanel appCode={appCode} />
@@ -183,7 +185,7 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
         <div className="text-sm text-slate-400">Đang tải...</div>
       ) : (
         <div className="space-y-3 text-sm">
-          <div className="grid grid-cols-2 gap-4">
+          <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">
             <div>
               <div className="text-xs font-medium text-slate-400">HTTP Method</div>
               <div className="font-mono">{detail.http_method}</div>
@@ -210,26 +212,28 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
             {detail.request_schema.length === 0 ? (
               <div className="text-xs text-slate-500">Endpoint này không có tham số đầu vào.</div>
             ) : (
-              <table className="w-full text-xs">
+              <div className="overflow-x-auto">
+              <table className="w-full min-w-[480px] text-xs">
                 <thead>
                   <tr className="border-b border-white/5 text-left text-slate-400">
-                    <th className="py-1 font-medium">Tên</th>
-                    <th className="py-1 font-medium">Kiểu</th>
-                    <th className="py-1 font-medium">Bắt buộc</th>
-                    <th className="py-1 font-medium">Mô tả</th>
+                    <th className="py-1 pr-4 font-medium whitespace-nowrap">Tên</th>
+                    <th className="py-1 pr-4 font-medium whitespace-nowrap">Kiểu</th>
+                    <th className="py-1 pr-4 font-medium whitespace-nowrap">Bắt buộc</th>
+                    <th className="py-1 font-medium whitespace-nowrap">Mô tả</th>
                   </tr>
                 </thead>
                 <tbody>
                   {detail.request_schema.map((p) => (
                     <tr key={p.name} className="border-b border-white/5">
-                      <td className="py-1 font-mono">{p.name}</td>
-                      <td className="py-1">{p.type}</td>
-                      <td className="py-1">{p.required ? "Có" : "Không"}</td>
+                      <td className="py-1 pr-4 font-mono">{p.name}</td>
+                      <td className="py-1 pr-4">{p.type}</td>
+                      <td className="py-1 pr-4">{p.required ? "Có" : "Không"}</td>
                       <td className="py-1">{p.description ?? "—"}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
+              </div>
             )}
           </div>
 

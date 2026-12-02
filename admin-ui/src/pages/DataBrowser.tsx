@@ -38,13 +38,14 @@ export default function DataBrowser() {
       <ErrorBanner message={error} />
 
       <Card>
-        <table className="w-full border-separate border-spacing-0 text-sm">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] border-separate border-spacing-0 text-sm">
           <thead>
             <tr className="text-left text-xs font-medium uppercase tracking-wide text-slate-500">
-              <th className="border-b border-border py-2.5 pr-3">Bảng</th>
-              <th className="border-b border-border py-2.5 pr-3">Số dòng</th>
-              <th className="border-b border-border py-2.5 pr-3">Khoá chính</th>
-              <th className="border-b border-border py-2.5 pr-3">Ghi chú</th>
+              <th className="border-b border-border py-2.5 pr-3 whitespace-nowrap">Bảng</th>
+              <th className="border-b border-border py-2.5 pr-3 whitespace-nowrap">Số dòng</th>
+              <th className="border-b border-border py-2.5 pr-3 whitespace-nowrap">Khoá chính</th>
+              <th className="border-b border-border py-2.5 pr-3 whitespace-nowrap">Ghi chú</th>
               <th className="border-b border-border py-2.5"></th>
             </tr>
           </thead>
@@ -86,6 +87,7 @@ export default function DataBrowser() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
 
       {selected && (
@@ -167,7 +169,7 @@ function TableRowsPanel({
   return (
     <Modal title={`Bảng dữ liệu: ${table}`} onClose={onClose} wide>
       <ErrorBanner message={error} />
-      <form className="mb-3 flex gap-2" onSubmit={search}>
+      <form className="mb-3 flex flex-col gap-2 sm:flex-row" onSubmit={search}>
         <Input placeholder="Tìm kiếm trên mọi cột..." value={q} onChange={(e) => setQ(e.target.value)} />
         <Button type="submit" variant="secondary">
           Tìm
@@ -366,8 +368,8 @@ function RowDetailModal({
               const locked = isPK || isSensitive || isReadOnly;
               const label = (detail.row["_labels"] as Record<string, unknown> | undefined)?.[col];
               return (
-                <div key={col} className="flex items-center gap-3 px-3 py-2">
-                  <div className="flex w-40 shrink-0 items-center gap-1 font-mono text-xs text-slate-400">
+                <div key={col} className="flex flex-col gap-2 px-3 py-2 sm:flex-row sm:items-center sm:gap-3">
+                  <div className="flex shrink-0 items-center gap-1 font-mono text-xs text-slate-400 sm:w-40">
                     {col}
                     {isPK && (
                       <span className="rounded bg-white/10 px-1 py-0.5 font-sans text-[9px] font-semibold uppercase text-slate-400">
@@ -376,18 +378,20 @@ function RowDetailModal({
                     )}
                     {isSensitive && <span title="Dữ liệu mã hoá đầu-cuối">🔒</span>}
                   </div>
-                  <input
-                    className="flex-1 rounded-xl border border-border bg-white/5 px-2 py-1 text-xs text-slate-100 disabled:border-border disabled:bg-white/5 disabled:text-slate-500"
-                    defaultValue={display}
-                    disabled={locked}
-                    onChange={(e) => setEdits((prev) => ({ ...prev, [col]: e.target.value }))}
-                  />
-                  {label != null && <span className="shrink-0 font-sans text-xs text-slate-500">({String(label)})</span>}
-                  {!locked && (
-                    <Button variant="secondary" disabled={saving === col} onClick={() => save(col)}>
-                      Lưu
-                    </Button>
-                  )}
+                  <div className="flex items-center gap-2">
+                    <input
+                      className="min-w-0 flex-1 rounded-xl border border-border bg-white/5 px-2 py-1 text-xs text-slate-100 disabled:border-border disabled:bg-white/5 disabled:text-slate-500"
+                      defaultValue={display}
+                      disabled={locked}
+                      onChange={(e) => setEdits((prev) => ({ ...prev, [col]: e.target.value }))}
+                    />
+                    {label != null && <span className="shrink-0 font-sans text-xs text-slate-500">({String(label)})</span>}
+                    {!locked && (
+                      <Button variant="secondary" disabled={saving === col} onClick={() => save(col)}>
+                        Lưu
+                      </Button>
+                    )}
+                  </div>
                 </div>
               );
             })}

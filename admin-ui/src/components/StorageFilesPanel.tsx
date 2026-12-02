@@ -66,19 +66,20 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
       }
     >
       {error && <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">{error}</div>}
-      <table className="w-full text-xs">
+      <div className="overflow-x-auto">
+      <table className="w-full min-w-[480px] text-xs">
         <thead>
           <tr className="border-b border-white/5 text-left text-slate-400">
-            <th className="py-2 font-medium">Tên file (Key)</th>
-            <th className="py-2 font-medium">Dung lượng</th>
-            <th className="py-2 font-medium">Cập nhật lúc</th>
+            <th className="py-2 pr-4 font-medium whitespace-nowrap">Tên file (Key)</th>
+            <th className="py-2 pr-4 font-medium whitespace-nowrap">Dung lượng</th>
+            <th className="py-2 font-medium whitespace-nowrap">Cập nhật lúc</th>
           </tr>
         </thead>
         <tbody>
           {files?.map((f) => (
             <tr key={f.key} className="border-b border-white/5">
-              <td className="py-2 font-mono">{f.key}</td>
-              <td className="py-2">{formatBytes(f.size_bytes)}</td>
+              <td className="py-2 pr-4 font-mono">{f.key}</td>
+              <td className="py-2 pr-4">{formatBytes(f.size_bytes)}</td>
               <td className="py-2">{new Date(f.last_modified).toLocaleString("vi-VN")}</td>
             </tr>
           ))}
@@ -91,6 +92,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
           )}
         </tbody>
       </table>
+      </div>
     </Card>
   );
 }

@@ -4,9 +4,9 @@ export function Card({ title, actions, children }: { title?: ReactNode; actions?
   return (
     <div className="glass rounded-2xl border border-border bg-surface/80 shadow-lg shadow-black/20">
       {(title || actions) && (
-        <div className="flex items-center justify-between border-b border-white/5 px-4 py-3">
+        <div className="flex flex-wrap items-center justify-between gap-2 border-b border-white/5 px-4 py-3">
           <h2 className="font-heading text-sm font-semibold text-slate-100">{title}</h2>
-          <div className="flex gap-2">{actions}</div>
+          <div className="flex flex-wrap gap-2">{actions}</div>
         </div>
       )}
       <div className="p-4">{children}</div>

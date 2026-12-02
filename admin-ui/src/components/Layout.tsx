@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import { useAuth } from "../lib/auth";
 
@@ -51,6 +51,13 @@ function IconLogout() {
     </svg>
   );
 }
+function IconMenu() {
+  return (
+    <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="1.75" strokeLinecap="round" strokeLinejoin="round">
+      <path d="M4 6h16M4 12h16M4 18h16" />
+    </svg>
+  );
+}
 
 const navItems = [
   { to: "/overview", label: "Tổng quan", icon: IconOverview },
@@ -67,10 +74,21 @@ const roleLabel: Record<string, string> = {
   developer: "Developer (Read-Only)",
 };
 
-function NavItem({ to, label, icon: Icon }: { to: string; label: string; icon: () => ReactNode }) {
+function NavItem({
+  to,
+  label,
+  icon: Icon,
+  onNavigate,
+}: {
+  to: string;
+  label: string;
+  icon: () => ReactNode;
+  onNavigate?: () => void;
+}) {
   return (
     <NavLink
       to={to}
+      onClick={onNavigate}
       className={({ isActive }) =>
         `group flex items-center gap-2.5 rounded-xl border-l-2 px-2.5 py-2 text-sm font-medium transition-colors ${
           isActive
@@ -94,10 +112,19 @@ function NavItem({ to, label, icon: Icon }: { to: string; label: string; icon: (
 export default function Layout() {
   const { user, logout } = useAuth();
   const navigate = useNavigate();
+  const [navOpen, setNavOpen] = useState(false);
+  const closeNav = () => setNavOpen(false);
 
   return (
     <div className="flex h-screen w-screen overflow-hidden bg-base">
-      <aside className="glass flex w-64 shrink-0 flex-col border-r border-border bg-surface/90">
+      {navOpen && (
+        <div className="fixed inset-0 z-30 bg-black/60 lg:hidden" onClick={closeNav} aria-hidden="true" />
+      )}
+      <aside
+        className={`glass fixed inset-y-0 left-0 z-40 flex w-64 shrink-0 -translate-x-full flex-col border-r border-border bg-surface/95 transition-transform duration-200 lg:static lg:z-auto lg:translate-x-0 lg:bg-surface/90 ${
+          navOpen ? "translate-x-0" : ""
+        }`}
+      >
         <div className="flex h-14 items-center gap-2.5 border-b border-border px-4">
           <div className="flex h-8 w-8 items-center justify-center rounded-xl bg-brand-600 text-sm font-bold text-slate-900 shadow-[0_0_20px_rgba(57,255,20,0.35)]">
             D
@@ -106,13 +133,13 @@ export default function Layout() {
         </div>
         <nav className="flex-1 space-y-1 overflow-y-auto px-2.5 py-3">
           {navItems.map((item) => (
-            <NavItem key={item.to} {...item} />
+            <NavItem key={item.to} {...item} onNavigate={closeNav} />
           ))}
           {user?.role === "super_admin" && (
             <>
               <div className="mt-3 mb-1 px-3 text-[10px] font-semibold tracking-wide text-slate-500 uppercase">Hệ thống</div>
               {superAdminNavItems.map((item) => (
-                <NavItem key={item.to} {...item} />
+                <NavItem key={item.to} {...item} onNavigate={closeNav} />
               ))}
             </>
           )}
@@ -135,14 +162,25 @@ export default function Layout() {
         </div>
       </aside>
       <main className="flex min-w-0 flex-1 flex-col overflow-hidden">
-        <div className="glass flex h-14 shrink-0 items-center justify-between border-b border-border bg-surface/80 px-6">
-          <div className="text-sm text-slate-400">Control Plane</div>
-          <div className="flex items-center gap-2 text-xs text-slate-400">
+        <div className="glass flex h-14 shrink-0 items-center justify-between gap-3 border-b border-border bg-surface/80 px-4 sm:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <button
+              onClick={() => setNavOpen(true)}
+              className="flex h-8 w-8 shrink-0 cursor-pointer items-center justify-center rounded-lg text-slate-300 hover:bg-white/5 hover:text-slate-100 lg:hidden"
+              aria-label="Mở menu điều hướng"
+            >
+              <span className="h-5 w-5">
+                <IconMenu />
+              </span>
+            </button>
+            <div className="truncate text-sm text-slate-400">Control Plane</div>
+          </div>
+          <div className="hidden shrink-0 items-center gap-2 text-xs text-slate-400 sm:flex">
             <span className="h-2 w-2 rounded-full bg-emerald-400 shadow-[0_0_8px_rgba(52,211,153,0.8)]" />
             Hệ thống đang hoạt động
           </div>
         </div>
-        <div className="app-backdrop flex-1 overflow-y-auto p-6">
+        <div className="app-backdrop flex-1 overflow-y-auto p-4 sm:p-6">
           <Outlet />
         </div>
       </main>

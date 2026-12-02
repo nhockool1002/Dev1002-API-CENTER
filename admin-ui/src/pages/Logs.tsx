@@ -79,31 +79,32 @@ function RequestLogsPanel() {
       <ErrorBanner message={error} />
 
       <Card>
-        <table className="w-full text-xs">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[920px] text-xs">
           <thead>
             <tr className="border-b border-white/5 text-left text-slate-400">
-              <th className="py-2 font-medium">Thời gian</th>
-              <th className="py-2 font-medium">App</th>
-              <th className="py-2 font-medium">Endpoint</th>
-              <th className="py-2 font-medium">HTTP</th>
-              <th className="py-2 font-medium">Mã lỗi</th>
-              <th className="py-2 font-medium">Thông báo</th>
-              <th className="py-2 font-medium">request_id</th>
-              <th className="py-2 font-medium">IP</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Thời gian</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">App</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Endpoint</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">HTTP</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Mã lỗi</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Thông báo</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">request_id</th>
+              <th className="py-2 font-medium whitespace-nowrap">IP</th>
             </tr>
           </thead>
           <tbody>
             {rows?.map((r) => (
               <tr key={r.id} className="border-b border-white/5">
-                <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
-                <td className="py-2 font-mono">{r.app_code}</td>
-                <td className="py-2 font-mono">{r.endpoint_code}</td>
-                <td className="py-2">
+                <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
+                <td className="py-2 pr-4 font-mono">{r.app_code}</td>
+                <td className="py-2 pr-4 font-mono">{r.endpoint_code}</td>
+                <td className="py-2 pr-4">
                   {r.http_method} {r.http_status}
                 </td>
-                <td className="py-2 font-mono text-rose-400">{r.error_code}</td>
-                <td className="py-2">{r.message}</td>
-                <td className="py-2 font-mono text-slate-500">{r.request_id}</td>
+                <td className="py-2 pr-4 font-mono text-rose-400">{r.error_code}</td>
+                <td className="py-2 pr-4">{r.message}</td>
+                <td className="py-2 pr-4 font-mono text-slate-500">{r.request_id}</td>
                 <td className="py-2">{r.client_ip}</td>
               </tr>
             ))}
@@ -123,6 +124,7 @@ function RequestLogsPanel() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   );
@@ -145,23 +147,24 @@ function AuditLogsPanel() {
     <div className="space-y-3">
       <ErrorBanner message={error} />
       <Card>
-        <table className="w-full text-xs">
+        <div className="overflow-x-auto">
+        <table className="w-full min-w-[680px] text-xs">
           <thead>
             <tr className="border-b border-white/5 text-left text-slate-400">
-              <th className="py-2 font-medium">Thời gian</th>
-              <th className="py-2 font-medium">Admin</th>
-              <th className="py-2 font-medium">Hành động</th>
-              <th className="py-2 font-medium">App</th>
-              <th className="py-2 font-medium">Chi tiết</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Thời gian</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Admin</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">Hành động</th>
+              <th className="py-2 pr-4 font-medium whitespace-nowrap">App</th>
+              <th className="py-2 font-medium whitespace-nowrap">Chi tiết</th>
             </tr>
           </thead>
           <tbody>
             {rows?.map((r) => (
               <tr key={r.id} className="border-b border-white/5 align-top">
-                <td className="py-2 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
-                <td className="py-2">{r.admin_email}</td>
-                <td className="py-2 font-mono text-brand-700">{r.action}</td>
-                <td className="py-2 font-mono">{r.target_app_code}</td>
+                <td className="py-2 pr-4 whitespace-nowrap">{new Date(r.created_at).toLocaleString("vi-VN")}</td>
+                <td className="py-2 pr-4">{r.admin_email}</td>
+                <td className="py-2 pr-4 font-mono text-brand-700">{r.action}</td>
+                <td className="py-2 pr-4 font-mono">{r.target_app_code}</td>
                 <td className="py-2 font-mono text-slate-500">{JSON.stringify(r.payload)}</td>
               </tr>
             ))}
@@ -174,6 +177,7 @@ function AuditLogsPanel() {
             )}
           </tbody>
         </table>
+        </div>
       </Card>
     </div>
   );

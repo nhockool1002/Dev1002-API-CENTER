@@ -118,7 +118,7 @@ export default function Simulator() {
           <Field label="Access Token (User JWT — chỉ cần khi test endpoint App Sign + User JWT, lấy từ response API Login)">
             <Input value={accessToken} onChange={(e) => setAccessToken(e.target.value)} placeholder="eyJhbGciOi..." />
           </Field>
-          <div className="flex gap-2">
+          <div className="flex flex-wrap gap-2">
             <Button variant="secondary" disabled={loading} onClick={() => run(false)}>
               Tự động điền Timestamp & Nonce
             </Button>

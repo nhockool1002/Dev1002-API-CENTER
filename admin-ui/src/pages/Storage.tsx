@@ -46,7 +46,7 @@ export default function Storage() {
 
       {settings.configured && (
         <Card title="Trạng thái hiện tại">
-          <dl className="grid grid-cols-2 gap-4 text-sm">
+          <dl className="grid grid-cols-1 gap-4 text-sm sm:grid-cols-2">
             <div>
               <dt className="text-xs font-medium text-slate-400">Account ID</dt>
               <dd className="font-mono text-xs">{settings.account_id}</dd>
@@ -153,7 +153,7 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
         <Input value={publicBaseUrl} onChange={(e) => setPublicBaseUrl(e.target.value)} placeholder="https://files.yourdomain.com" />
       </Field>
 
-      <div className="mt-4 flex gap-2">
+      <div className="mt-4 flex flex-wrap gap-2">
         <Button type="button" variant="secondary" disabled={testing} onClick={testConnection}>
           {testing ? "Đang kiểm tra..." : "Kiểm tra kết nối"}
         </Button>
