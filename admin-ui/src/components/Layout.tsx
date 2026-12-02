@@ -53,13 +53,13 @@ function IconLogout() {
 }
 
 const navItems = [
-  { to: "/overview", label: "Tổng quan Hệ thống", code: "SCR-02", icon: IconOverview },
-  { to: "/apps", label: "Danh sách & Tạo App", code: "SCR-03", icon: IconApps },
-  { to: "/tools/simulator", label: "Signature Simulator", code: "SCR-06", icon: IconSimulator },
-  { to: "/logs", label: "Nhật ký & Tra cứu Lỗi", code: "SCR-07", icon: IconLogs },
+  { to: "/overview", label: "Tổng quan", icon: IconOverview },
+  { to: "/apps", label: "Ứng dụng", icon: IconApps },
+  { to: "/tools/simulator", label: "Simulator", icon: IconSimulator },
+  { to: "/logs", label: "Nhật ký", icon: IconLogs },
 ];
 
-const superAdminNavItems = [{ to: "/settings/storage", label: "Cấu hình Lưu trữ (R2)", code: "SCR-08", icon: IconStorage }];
+const superAdminNavItems = [{ to: "/settings/storage", label: "Lưu trữ (R2)", icon: IconStorage }];
 
 const roleLabel: Record<string, string> = {
   super_admin: "Super Admin",
@@ -67,7 +67,7 @@ const roleLabel: Record<string, string> = {
   developer: "Developer (Read-Only)",
 };
 
-function NavItem({ to, label, code, icon: Icon }: { to: string; label: string; code: string; icon: () => ReactNode }) {
+function NavItem({ to, label, icon: Icon }: { to: string; label: string; icon: () => ReactNode }) {
   return (
     <NavLink
       to={to}
@@ -85,7 +85,6 @@ function NavItem({ to, label, code, icon: Icon }: { to: string; label: string; c
             <Icon />
           </span>
           <span className="min-w-0 flex-1 truncate">{label}</span>
-          <span className="shrink-0 font-mono text-[10px] text-slate-500">{code}</span>
         </>
       )}
     </NavLink>

@@ -1,6 +1,7 @@
 // Lớp gọi API mỏng cho toàn bộ Admin Dashboard: tự gắn Bearer token, tự ném lỗi
 // có cấu trúc (ApiError) đúng theo envelope chuẩn (success/code/message/errors).
 const TOKEN_KEY = "dev1002_admin_token";
+export const SESSION_EXPIRED_EVENT = "dev1002:session-expired";
 
 export function getToken(): string | null {
   return localStorage.getItem(TOKEN_KEY);
@@ -65,6 +66,7 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: {
   if (!res.ok || !envelope.success) {
     if (envelope.code === "ADMIN_UNAUTHORIZED") {
       clearToken();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
     }
     throw new ApiError(res.status, envelope.code, envelope.message, envelope.errors ?? []);
   }

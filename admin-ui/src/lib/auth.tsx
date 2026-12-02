@@ -1,5 +1,5 @@
-import { createContext, useContext, useMemo, useState, type ReactNode } from "react";
-import { api, clearToken, setToken } from "./api";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { api, clearToken, setToken, SESSION_EXPIRED_EVENT } from "./api";
 import type { AdminUser, LoginResponse } from "./types";
 
 const USER_KEY = "dev1002_admin_user";
@@ -26,6 +26,15 @@ function loadStoredUser(): AdminUser | null {
 
 export function AuthProvider({ children }: { children: ReactNode }) {
   const [user, setUser] = useState<AdminUser | null>(() => loadStoredUser());
+
+  useEffect(() => {
+    const handleExpired = () => {
+      localStorage.removeItem(USER_KEY);
+      setUser(null);
+    };
+    window.addEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+    return () => window.removeEventListener(SESSION_EXPIRED_EVENT, handleExpired);
+  }, []);
 
   const login = async (email: string, password: string, otp: string) => {
     const result = await api.post<LoginResponse>("/admin/auth/login", { email, password, otp });
