@@ -283,3 +283,21 @@ func PutObject(ctx context.Context, set *Settings, key string, data []byte) erro
 	}
 	return nil
 }
+
+// DeleteObject xoá vĩnh viễn 1 object theo key đầy đủ bên trong bucket dùng chung.
+// R2/S3 trả về thành công cho key không tồn tại (idempotent), nên hàm này không
+// phân biệt "đã xoá" với "chưa từng tồn tại".
+func DeleteObject(ctx context.Context, set *Settings, key string) error {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return err
+	}
+	_, err = client.DeleteObject(ctx, &s3.DeleteObjectInput{
+		Bucket: aws.String(set.Bucket),
+		Key:    aws.String(key),
+	})
+	if err != nil {
+		return fmt.Errorf("delete object %q: %w", key, err)
+	}
+	return nil
+}

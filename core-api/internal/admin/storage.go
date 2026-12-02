@@ -202,6 +202,74 @@ func (h *Handlers) DownloadAppStorageFile(c *fiber.Ctx) error {
 	return c.Send(data)
 }
 
+// maxManualUploadBytes giới hạn dung lượng cho 1 lần upload thủ công qua Admin Dashboard
+// (khác hẳn maxBackupSizeBytes của app — đây chỉ là thao tác quản trị viên, không phải
+// luồng nghiệp vụ của app).
+const maxManualUploadBytes = 50 * 1024 * 1024
+
+// UploadAppStorageFile — Admin tải thủ công 1 file lên folder riêng của app_code (R2).
+// Key đầy đủ (gồm cả tên file) do client chỉ định qua query ?key=, phải nằm trong đúng
+// folder của app_code để tránh ghi đè chéo sang ứng dụng khác.
+func (h *Handlers) UploadAppStorageFile(c *fiber.Ctx) error {
+	appCode := c.Params("app_code")
+	key := c.Query("key")
+	prefix := storage.AppFolderPrefix(appCode)
+	if key == "" || !strings.HasPrefix(key, prefix) || strings.Contains(key, "..") || strings.HasSuffix(key, "/") {
+		return response.Fail(c, apperrors.ErrInvalidParameters,
+			response.FieldError{Field: "key", Reason: "Key không hợp lệ hoặc không thuộc ứng dụng này."})
+	}
+
+	data := c.Body()
+	if len(data) == 0 {
+		return response.Fail(c, apperrors.ErrInvalidParameters,
+			response.FieldError{Field: "file", Reason: "File rỗng."})
+	}
+	if len(data) > maxManualUploadBytes {
+		return response.Fail(c, apperrors.New(413, "STORAGE_FILE_TOO_LARGE", "File vượt quá giới hạn 50MB cho upload thủ công."))
+	}
+
+	set, err := h.Storage.Load(c.Context())
+	if err != nil {
+		if errors.Is(err, storage.ErrNotConfigured) {
+			return response.Fail(c, apperrors.New(422, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ R2."))
+		}
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+
+	if err := storage.PutObject(c.Context(), set, key, data); err != nil {
+		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
+	}
+
+	h.auditLog(c, claimsFrom(c).Email, "UPLOAD_STORAGE_FILE", appCode, fiber.Map{"key": key, "size_bytes": len(data)})
+	return response.Success(c, "Tải file lên thành công.", fiber.Map{"key": key, "size_bytes": len(data)})
+}
+
+// DeleteAppStorageFile — Admin xoá vĩnh viễn 1 file trong folder riêng của app_code (R2).
+func (h *Handlers) DeleteAppStorageFile(c *fiber.Ctx) error {
+	appCode := c.Params("app_code")
+	key := c.Query("key")
+	prefix := storage.AppFolderPrefix(appCode)
+	if key == "" || !strings.HasPrefix(key, prefix) || strings.Contains(key, "..") {
+		return response.Fail(c, apperrors.ErrInvalidParameters,
+			response.FieldError{Field: "key", Reason: "Key không hợp lệ hoặc không thuộc ứng dụng này."})
+	}
+
+	set, err := h.Storage.Load(c.Context())
+	if err != nil {
+		if errors.Is(err, storage.ErrNotConfigured) {
+			return response.Fail(c, apperrors.New(422, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ R2."))
+		}
+		return response.Fail(c, apperrors.ErrInternal)
+	}
+
+	if err := storage.DeleteObject(c.Context(), set, key); err != nil {
+		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
+	}
+
+	h.auditLog(c, claimsFrom(c).Email, "DELETE_STORAGE_FILE", appCode, fiber.Map{"key": key})
+	return response.Success(c, "Xoá file thành công.", nil)
+}
+
 func storageSettingsAdapt(req storageSettingsRequest, email string) storage.SaveInput {
 	return storage.SaveInput{
 		AccountID:       req.AccountID,

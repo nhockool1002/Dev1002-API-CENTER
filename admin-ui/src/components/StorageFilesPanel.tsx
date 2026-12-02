@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { api, ApiError, triggerDownload } from "../lib/api";
-import { Button, Card, ErrorBanner, Modal } from "./ui";
+import { useAuth } from "../lib/auth";
+import { Button, Card, ErrorBanner, Input, Modal } from "./ui";
 
 interface StorageFile {
   key: string;
@@ -38,12 +39,17 @@ function previewKind(key: string): PreviewKind {
 
 // Hiển thị folder riêng của ứng dụng bên trong bucket R2 dùng chung (mỗi app một prefix).
 export default function StorageFilesPanel({ appCode }: { appCode: string }) {
+  const { isReadOnly } = useAuth();
   const [files, setFiles] = useState<StorageFile[] | null>(null);
   const [prefix, setPrefix] = useState("");
+  const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notConfigured, setNotConfigured] = useState(false);
   const [loading, setLoading] = useState(false);
+  const [uploading, setUploading] = useState(false);
   const [previewing, setPreviewing] = useState<StorageFile | null>(null);
+  const [deleting, setDeleting] = useState<StorageFile | null>(null);
+  const fileInputRef = useRef<HTMLInputElement | null>(null);
 
   const load = () => {
     setLoading(true);
@@ -67,7 +73,40 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
 
   useEffect(load, [appCode]);
 
+  const pickFile = () => fileInputRef.current?.click();
+
+  const onFileSelected = async (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    e.target.value = "";
+    if (!file) return;
+    setUploading(true);
+    setError(null);
+    try {
+      const key = `${prefix}${file.name}`;
+      await api.uploadRaw(`/admin/apps/${appCode}/storage/files/content?key=${encodeURIComponent(key)}`, file);
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không thể tải file lên.");
+    } finally {
+      setUploading(false);
+    }
+  };
+
+  const confirmDelete = async () => {
+    if (!deleting) return;
+    setError(null);
+    try {
+      await api.del(`/admin/apps/${appCode}/storage/files/content?key=${encodeURIComponent(deleting.key)}`);
+      setDeleting(null);
+      load();
+    } catch (err) {
+      setError(err instanceof ApiError ? err.message : "Không thể xoá file.");
+    }
+  };
+
   if (notConfigured) return null;
+
+  const filtered = (files ?? []).filter((f) => f.key.toLowerCase().includes(search.toLowerCase()));
 
   return (
     <Card
@@ -77,12 +116,27 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
         </>
       }
       actions={
-        <Button variant="secondary" disabled={loading} onClick={load}>
-          {loading ? "Đang tải..." : "Làm mới"}
-        </Button>
+        <>
+          {!isReadOnly && (
+            <>
+              <input ref={fileInputRef} type="file" className="hidden" onChange={onFileSelected} />
+              <Button variant="secondary" disabled={uploading || loading} onClick={pickFile}>
+                {uploading ? "Đang tải lên..." : "Tải lên"}
+              </Button>
+            </>
+          )}
+          <Button variant="secondary" disabled={loading} onClick={load}>
+            {loading ? "Đang tải..." : "Làm mới"}
+          </Button>
+        </>
       }
     >
       {error && <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">{error}</div>}
+      {files && files.length > 0 && (
+        <div className="mb-3">
+          <Input placeholder="Tìm theo tên file..." value={search} onChange={(e) => setSearch(e.target.value)} />
+        </div>
+      )}
       <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-xs">
         <thead>
@@ -94,18 +148,32 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
           </tr>
         </thead>
         <tbody>
-          {files?.map((f) => (
+          {filtered.map((f) => (
             <tr key={f.key} className="border-b border-white/5">
               <td className="py-2 pr-4 font-mono">{f.key}</td>
               <td className="py-2 pr-4">{formatBytes(f.size_bytes)}</td>
               <td className="py-2 pr-4">{new Date(f.last_modified).toLocaleString("vi-VN")}</td>
               <td className="py-2 text-right">
-                <button className="font-sans font-medium text-brand-600 hover:underline" onClick={() => setPreviewing(f)}>
-                  Xem
-                </button>
+                <div className="flex justify-end gap-3">
+                  <button className="font-sans font-medium text-brand-600 hover:underline" onClick={() => setPreviewing(f)}>
+                    Xem
+                  </button>
+                  {!isReadOnly && (
+                    <button className="font-sans font-medium text-rose-400 hover:underline" onClick={() => setDeleting(f)}>
+                      Xoá
+                    </button>
+                  )}
+                </div>
               </td>
             </tr>
           ))}
+          {files && files.length > 0 && filtered.length === 0 && (
+            <tr>
+              <td colSpan={4} className="py-4 text-center text-slate-500">
+                Không tìm thấy file phù hợp.
+              </td>
+            </tr>
+          )}
           {files && files.length === 0 && (
             <tr>
               <td colSpan={4} className="py-4 text-center text-slate-500">
@@ -118,6 +186,23 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
       </div>
 
       {previewing && <FilePreviewModal appCode={appCode} file={previewing} onClose={() => setPreviewing(null)} />}
+
+      {deleting && (
+        <Modal title="Xoá file" onClose={() => setDeleting(null)}>
+          <p className="text-sm text-slate-300">
+            Xoá vĩnh viễn <span className="font-mono text-slate-100">{baseName(deleting.key)}</span> khỏi R2? Thao tác này{" "}
+            <span className="font-semibold text-rose-400">không thể hoàn tác</span>.
+          </p>
+          <div className="mt-4 flex justify-end gap-2">
+            <Button variant="secondary" onClick={() => setDeleting(null)}>
+              Huỷ
+            </Button>
+            <Button variant="danger" onClick={confirmDelete}>
+              Xoá vĩnh viễn
+            </Button>
+          </div>
+        </Modal>
+      )}
     </Card>
   );
 }

@@ -84,6 +84,21 @@ export interface SecurityInfo {
   secondary_secret_expires_at: string | null;
 }
 
+export interface HourlyErrorBucket {
+  hour: string;
+  error_count: number;
+}
+
+export interface ErrorCodeCount {
+  error_code: string;
+  count: number;
+}
+
+export interface AppErrorCount {
+  app_code: string;
+  error_count: number;
+}
+
 export interface OverviewData {
   requests_24h: {
     total: number;
@@ -101,6 +116,9 @@ export interface OverviewData {
     size_bytes: number;
   }[];
   redis_used_memory: string;
+  hourly_errors: HourlyErrorBucket[];
+  top_error_codes: ErrorCodeCount[];
+  errors_by_app_24h: AppErrorCount[];
 }
 
 export interface RequestLogRow {

@@ -1,3 +1,4 @@
+import { Suspense, lazy } from "react";
 import { Navigate, Route, Routes } from "react-router-dom";
 import Layout from "./components/Layout";
 import ProtectedRoute from "./components/ProtectedRoute";
@@ -7,10 +8,13 @@ import DataBrowser from "./pages/DataBrowser";
 import Endpoints from "./pages/Endpoints";
 import Login from "./pages/Login";
 import Logs from "./pages/Logs";
-import Overview from "./pages/Overview";
 import Security from "./pages/Security";
 import Simulator from "./pages/Simulator";
 import Storage from "./pages/Storage";
+
+// Tách riêng chunk vì Overview dùng recharts (thư viện vẽ biểu đồ khá nặng),
+// tránh làm phình bundle chính dùng chung cho mọi trang khác.
+const Overview = lazy(() => import("./pages/Overview"));
 
 export default function App() {
   return (
@@ -24,7 +28,14 @@ export default function App() {
             </ProtectedRoute>
           }
         >
-          <Route path="/overview" element={<Overview />} />
+          <Route
+            path="/overview"
+            element={
+              <Suspense fallback={<div className="text-sm text-slate-400">Đang tải...</div>}>
+                <Overview />
+              </Suspense>
+            }
+          />
           <Route path="/apps" element={<Apps />} />
           <Route path="/apps/:appCode/endpoints" element={<Endpoints />} />
           <Route path="/apps/:appCode/security" element={<Security />} />
