@@ -73,6 +73,23 @@ async function request<T>(method: string, path: string, body?: unknown, opts?: {
   return envelope.data as T;
 }
 
+async function uploadRaw<T>(path: string, file: File): Promise<T> {
+  const headers: Record<string, string> = { "Content-Type": file.type || "application/octet-stream" };
+  const token = getToken();
+  if (token) headers["Authorization"] = `Bearer ${token}`;
+
+  const res = await fetch(path, { method: "POST", headers, body: file });
+  const envelope = (await res.json()) as Envelope<T>;
+  if (!res.ok || !envelope.success) {
+    if (envelope.code === "ADMIN_UNAUTHORIZED") {
+      clearToken();
+      window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+    }
+    throw new ApiError(res.status, envelope.code, envelope.message, envelope.errors ?? []);
+  }
+  return envelope.data as T;
+}
+
 export const api = {
   get: <T>(path: string) => request<T>("GET", path),
   post: <T>(path: string, body?: unknown) => request<T>("POST", path, body ?? {}),
@@ -81,6 +98,7 @@ export const api = {
   del: <T>(path: string) => request<T>("DELETE", path),
   download: (path: string, body?: unknown) => request<{ blob: Blob; filename: string }>("POST", path, body ?? {}, { blob: true }),
   downloadGet: (path: string) => request<{ blob: Blob; filename: string }>("GET", path, undefined, { blob: true }),
+  uploadRaw,
 };
 
 export function triggerDownload(blob: Blob, filename: string) {

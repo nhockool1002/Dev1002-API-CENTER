@@ -62,6 +62,8 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Post("/storage/test", mw.RequireRole(adminauth.RoleSuperAdmin), h.TestStorageConnection)
 	authed.Get("/apps/:app_code/storage/files", mw.RequireAppScope(), h.ListAppStorageFiles)
 	authed.Get("/apps/:app_code/storage/files/content", mw.RequireAppScope(), h.DownloadAppStorageFile)
+	authed.Post("/apps/:app_code/storage/files/content", mw.RequireAppScope(), mw.RequireWrite(), h.UploadAppStorageFile)
+	authed.Delete("/apps/:app_code/storage/files/content", mw.RequireAppScope(), mw.RequireWrite(), h.DeleteAppStorageFile)
 
 	// Data Browser: truy cập trực tiếp dữ liệu trong schema riêng của app (phân tích/khảo
 	// sát) và can thiệp dữ liệu vi phạm chính sách. Xem là RequireAppScope() (mọi role được

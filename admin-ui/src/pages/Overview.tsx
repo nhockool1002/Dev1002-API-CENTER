@@ -1,7 +1,31 @@
 import { useEffect, useState } from "react";
+import {
+  Area,
+  AreaChart,
+  Bar,
+  BarChart,
+  CartesianGrid,
+  Cell,
+  Pie,
+  PieChart,
+  ResponsiveContainer,
+  Tooltip,
+  XAxis,
+  YAxis,
+} from "recharts";
 import { api, ApiError } from "../lib/api";
 import type { OverviewData } from "../lib/types";
 import { Card, ErrorBanner, StatusBadge } from "../components/ui";
+
+const CHART_COLORS = ["#22d3ee", "#f43f5e", "#a78bfa", "#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#f97316"];
+
+const chartTooltipStyle = {
+  background: "rgba(15, 23, 42, 0.95)",
+  border: "1px solid rgba(255,255,255,0.1)",
+  borderRadius: 12,
+  fontSize: 12,
+  color: "#e2e8f0",
+};
 
 function formatBytes(bytes: number) {
   if (bytes < 1024) return `${bytes} B`;
@@ -43,6 +67,12 @@ export default function Overview() {
 
   const { requests_24h, apps, redis_used_memory } = data;
   const schemas = data.schemas ?? [];
+  const hourly = (data.hourly_errors ?? []).map((b) => ({
+    ...b,
+    label: new Date(b.hour).toLocaleTimeString("vi-VN", { hour: "2-digit", minute: "2-digit" }),
+  }));
+  const topErrors = data.top_error_codes ?? [];
+  const byApp = data.errors_by_app_24h ?? [];
 
   return (
     <div className="space-y-6">
@@ -60,6 +90,85 @@ export default function Overview() {
         />
         <Stat label="Độ trễ trung bình" value={`${requests_24h.avg_latency_ms} ms`} sub={`P95: ${requests_24h.p95_latency_ms} ms`} />
         <Stat label="Ứng dụng đang hoạt động" value={`${apps.active}/${apps.total}`} sub={`Redis: ${redis_used_memory}`} />
+      </div>
+
+      <Card title="Request lỗi theo giờ (24h gần nhất)">
+        {hourly.every((b) => b.error_count === 0) ? (
+          <div className="py-8 text-center text-sm text-slate-500">Không có request lỗi nào trong 24h gần nhất.</div>
+        ) : (
+          <div className="h-64 w-full">
+            <ResponsiveContainer width="100%" height="100%">
+              <AreaChart data={hourly} margin={{ top: 8, right: 8, left: -16, bottom: 0 }}>
+                <defs>
+                  <linearGradient id="failedGrad" x1="0" y1="0" x2="0" y2="1">
+                    <stop offset="5%" stopColor="#f43f5e" stopOpacity={0.4} />
+                    <stop offset="95%" stopColor="#f43f5e" stopOpacity={0} />
+                  </linearGradient>
+                </defs>
+                <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" vertical={false} />
+                <XAxis dataKey="label" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} />
+                <YAxis stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                <Tooltip contentStyle={chartTooltipStyle} labelStyle={{ color: "#94a3b8" }} />
+                <Area type="monotone" dataKey="error_count" name="Request lỗi" stroke="#f43f5e" fill="url(#failedGrad)" />
+              </AreaChart>
+            </ResponsiveContainer>
+          </div>
+        )}
+      </Card>
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+        <Card title="Top mã lỗi (24h gần nhất)">
+          {topErrors.length === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500">Không có lỗi nào trong 24h gần nhất.</div>
+          ) : (
+            <div className="flex flex-col gap-4 sm:flex-row sm:items-center">
+              <div className="h-56 w-full sm:w-1/2">
+                <ResponsiveContainer width="100%" height="100%">
+                  <PieChart>
+                    <Pie data={topErrors} dataKey="count" nameKey="error_code" innerRadius={45} outerRadius={75} paddingAngle={2}>
+                      {topErrors.map((_, i) => (
+                        <Cell key={i} fill={CHART_COLORS[i % CHART_COLORS.length]} />
+                      ))}
+                    </Pie>
+                    <Tooltip contentStyle={chartTooltipStyle} />
+                  </PieChart>
+                </ResponsiveContainer>
+              </div>
+              <ul className="w-full space-y-1.5 text-xs sm:w-1/2">
+                {topErrors.map((e, i) => (
+                  <li key={e.error_code} className="flex items-center justify-between gap-2">
+                    <span className="flex items-center gap-1.5 truncate font-mono text-slate-300">
+                      <span
+                        className="inline-block h-2 w-2 shrink-0 rounded-full"
+                        style={{ background: CHART_COLORS[i % CHART_COLORS.length] }}
+                      />
+                      {e.error_code}
+                    </span>
+                    <span className="shrink-0 font-semibold text-slate-100">{e.count.toLocaleString()}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          )}
+        </Card>
+
+        <Card title="Request lỗi theo từng App (24h gần nhất)">
+          {byApp.length === 0 ? (
+            <div className="py-8 text-center text-sm text-slate-500">Không có request lỗi nào trong 24h gần nhất.</div>
+          ) : (
+            <div className="h-56 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={byApp} layout="vertical" margin={{ top: 0, right: 8, left: 8, bottom: 0 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke="rgba(255,255,255,0.06)" horizontal={false} />
+                  <XAxis type="number" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} allowDecimals={false} />
+                  <YAxis dataKey="app_code" type="category" stroke="#64748b" fontSize={11} tickLine={false} axisLine={false} width={70} />
+                  <Tooltip contentStyle={chartTooltipStyle} labelStyle={{ color: "#94a3b8" }} cursor={{ fill: "rgba(255,255,255,0.04)" }} />
+                  <Bar dataKey="error_count" name="Request lỗi" fill="#f43f5e" radius={[0, 6, 6, 0]} />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
+          )}
+        </Card>
       </div>
 
       <Card title="Dung lượng từng Schema (PostgreSQL)">
