@@ -234,6 +234,40 @@ func ListAppFiles(ctx context.Context, set *Settings, appCode string) ([]ObjectI
 	return items, nil
 }
 
+// GetAppStorageUsage quét toàn bộ (phân trang qua ContinuationToken, không giới hạn 500
+// như ListAppFiles) object trong folder riêng của app_code để tính đúng tổng dung lượng —
+// dùng cho ước tính chi phí R2 hàng tháng, nơi một app có thể có hơn 500 file.
+func GetAppStorageUsage(ctx context.Context, set *Settings, appCode string) (totalBytes int64, objectCount int, err error) {
+	client, err := NewClient(ctx, set)
+	if err != nil {
+		return 0, 0, err
+	}
+	prefix := AppFolderPrefix(appCode)
+	var token *string
+	for {
+		out, err := client.ListObjectsV2(ctx, &s3.ListObjectsV2Input{
+			Bucket:            aws.String(set.Bucket),
+			Prefix:            aws.String(prefix),
+			ContinuationToken: token,
+		})
+		if err != nil {
+			return 0, 0, fmt.Errorf("list objects: %w", err)
+		}
+		for _, obj := range out.Contents {
+			if strings.HasSuffix(aws.ToString(obj.Key), "/.keep") {
+				continue
+			}
+			totalBytes += aws.ToInt64(obj.Size)
+			objectCount++
+		}
+		if !aws.ToBool(out.IsTruncated) || out.NextContinuationToken == nil {
+			break
+		}
+		token = out.NextContinuationToken
+	}
+	return totalBytes, objectCount, nil
+}
+
 // ErrObjectNotFound báo object không tồn tại trong bucket (key sai hoặc chưa từng được ghi).
 var ErrObjectNotFound = errors.New("object not found")
 

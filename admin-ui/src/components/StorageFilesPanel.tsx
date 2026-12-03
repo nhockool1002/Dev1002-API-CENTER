@@ -21,6 +21,12 @@ function formatBytes(bytes: number) {
   return `${v.toFixed(1)} ${units[i]}`;
 }
 
+function formatUSD(amount: number) {
+  if (amount === 0) return "$0.00";
+  if (amount < 0.01) return "<$0.01";
+  return `$${amount.toFixed(2)}`;
+}
+
 function baseName(key: string) {
   return key.split("/").pop() || key;
 }
@@ -42,6 +48,9 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
   const { isReadOnly } = useAuth();
   const [files, setFiles] = useState<StorageFile[] | null>(null);
   const [prefix, setPrefix] = useState("");
+  const [totalSizeBytes, setTotalSizeBytes] = useState(0);
+  const [objectCount, setObjectCount] = useState(0);
+  const [monthlyCostUsd, setMonthlyCostUsd] = useState(0);
   const [search, setSearch] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [notConfigured, setNotConfigured] = useState(false);
@@ -56,10 +65,19 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
     setError(null);
     setNotConfigured(false);
     api
-      .get<{ prefix: string; files: StorageFile[] }>(`/admin/apps/${appCode}/storage/files`)
+      .get<{
+        prefix: string;
+        files: StorageFile[];
+        total_size_bytes: number;
+        object_count: number;
+        estimated_monthly_cost_usd: number;
+      }>(`/admin/apps/${appCode}/storage/files`)
       .then((res) => {
         setFiles(res.files);
         setPrefix(res.prefix);
+        setTotalSizeBytes(res.total_size_bytes);
+        setObjectCount(res.object_count);
+        setMonthlyCostUsd(res.estimated_monthly_cost_usd);
       })
       .catch((err) => {
         if (err instanceof ApiError && err.code === "STORAGE_NOT_CONFIGURED") {
@@ -132,6 +150,17 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
       }
     >
       {error && <div className="mb-3 rounded-xl border border-rose-500/30 bg-rose-500/10 px-3 py-2 text-sm text-rose-400">{error}</div>}
+      {files && (
+        <div className="mb-3 flex flex-wrap gap-4 rounded-xl border border-white/5 bg-white/[0.02] px-3 py-2 text-xs text-slate-400">
+          <span>
+            Tổng dung lượng: <span className="font-mono text-slate-200">{formatBytes(totalSizeBytes)}</span> ({objectCount} file)
+          </span>
+          <span>
+            Chi phí R2 ước tính/tháng: <span className="font-mono text-slate-200">{formatUSD(monthlyCostUsd)}</span>{" "}
+            <span className="text-slate-500">($0.015/GB/tháng, chưa tính hạn mức miễn phí chung của bucket)</span>
+          </span>
+        </div>
+      )}
       {files && files.length > 0 && (
         <div className="mb-3">
           <Input placeholder="Tìm theo tên file..." value={search} onChange={(e) => setSearch(e.target.value)} />

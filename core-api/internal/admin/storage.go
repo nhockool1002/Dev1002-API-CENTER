@@ -129,9 +129,16 @@ func (h *Handlers) ListAppStorageFiles(c *fiber.Ctx) error {
 	if err != nil {
 		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
 	}
+	totalBytes, objectCount, err := storage.GetAppStorageUsage(c.Context(), set, appCode)
+	if err != nil {
+		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
+	}
 	return response.Success(c, "Danh sách file.", fiber.Map{
-		"prefix": storage.AppFolderPrefix(appCode),
-		"files":  files,
+		"prefix":                     storage.AppFolderPrefix(appCode),
+		"files":                      files,
+		"total_size_bytes":           totalBytes,
+		"object_count":               objectCount,
+		"estimated_monthly_cost_usd": storage.EstimateMonthlyStorageCostUSD(totalBytes),
 	})
 }
 
