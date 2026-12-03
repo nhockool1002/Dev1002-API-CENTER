@@ -5,6 +5,7 @@ import { Button, Card, ErrorBanner, Input, Modal } from "./ui";
 
 interface StorageFile {
   key: string;
+  title: string;
   size_bytes: number;
   last_modified: string;
 }
@@ -124,7 +125,10 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
 
   if (notConfigured) return null;
 
-  const filtered = (files ?? []).filter((f) => f.key.toLowerCase().includes(search.toLowerCase()));
+  const filtered = (files ?? []).filter((f) => {
+    const q = search.toLowerCase();
+    return f.key.toLowerCase().includes(q) || f.title.toLowerCase().includes(q);
+  });
 
   return (
     <Card
@@ -163,7 +167,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
       )}
       {files && files.length > 0 && (
         <div className="mb-3">
-          <Input placeholder="Tìm theo tên file..." value={search} onChange={(e) => setSearch(e.target.value)} />
+          <Input placeholder="Tìm theo tên file hoặc tiêu đề..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       )}
       <div className="overflow-x-auto">
@@ -179,7 +183,10 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
         <tbody>
           {filtered.map((f) => (
             <tr key={f.key} className="border-b border-white/5">
-              <td className="py-2 pr-4 font-mono">{f.key}</td>
+              <td className="py-2 pr-4">
+                {f.title && <div className="text-slate-100">{f.title}</div>}
+                <div className="font-mono text-slate-500">{f.key}</div>
+              </td>
               <td className="py-2 pr-4">{formatBytes(f.size_bytes)}</td>
               <td className="py-2 pr-4">{new Date(f.last_modified).toLocaleString("vi-VN")}</td>
               <td className="py-2 text-right">

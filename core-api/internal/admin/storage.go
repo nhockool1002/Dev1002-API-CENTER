@@ -7,6 +7,7 @@ import (
 
 	"github.com/gofiber/fiber/v2"
 
+	"dev1002-api-center/core-api/internal/database"
 	apperrors "dev1002-api-center/core-api/internal/errors"
 	"dev1002-api-center/core-api/internal/response"
 	"dev1002-api-center/core-api/internal/storage"
@@ -129,13 +130,27 @@ func (h *Handlers) ListAppStorageFiles(c *fiber.Ctx) error {
 	if err != nil {
 		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
 	}
+	keys := make([]string, len(files))
+	for i, f := range files {
+		keys[i] = f.Key
+	}
+	titles := h.resolveFileTitles(c, appCode, keys)
+	filesOut := make([]fiber.Map, len(files))
+	for i, f := range files {
+		filesOut[i] = fiber.Map{
+			"key":           f.Key,
+			"title":         titles[f.Key],
+			"size_bytes":    f.SizeBytes,
+			"last_modified": f.LastModified,
+		}
+	}
 	totalBytes, objectCount, err := storage.GetAppStorageUsage(c.Context(), set, appCode)
 	if err != nil {
 		return response.Fail(c, apperrors.New(422, "STORAGE_CONNECTION_FAILED", err.Error()))
 	}
 	return response.Success(c, "Danh sách file.", fiber.Map{
 		"prefix":                     storage.AppFolderPrefix(appCode),
-		"files":                      files,
+		"files":                      filesOut,
 		"total_size_bytes":           totalBytes,
 		"object_count":               objectCount,
 		"estimated_monthly_cost_usd": storage.EstimateMonthlyStorageCostUSD(totalBytes),
@@ -275,6 +290,42 @@ func (h *Handlers) DeleteAppStorageFile(c *fiber.Ctx) error {
 
 	h.auditLog(c, claimsFrom(c).Email, "DELETE_STORAGE_FILE", appCode, fiber.Map{"key": key})
 	return response.Success(c, "Xoá file thành công.", nil)
+}
+
+// resolveFileTitles tra cứu tiêu đề thật (title) của file R2 theo r2_key, cho những app có
+// bảng "documents" với cột r2_key/title (hiện tại: tramtailieu247) — generic/best-effort:
+// app nào không có bảng này (VD kapinotes chỉ lưu object_key, không có khái niệm tiêu đề)
+// thì trả map rỗng, không coi là lỗi, để danh sách file vẫn hiển thị bình thường (chỉ không
+// có tên thật, chỉ có key).
+func (h *Handlers) resolveFileTitles(c *fiber.Ctx, appCode string, keys []string) map[string]string {
+	titles := map[string]string{}
+	if len(keys) == 0 {
+		return titles
+	}
+	schema := database.SchemaName(appCode)
+
+	var hasMapping bool
+	err := h.DB.Pool.QueryRow(c.Context(), `
+		SELECT EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=$1 AND table_name='documents' AND column_name='r2_key')
+		   AND EXISTS(SELECT 1 FROM information_schema.columns WHERE table_schema=$1 AND table_name='documents' AND column_name='title')`,
+		schema).Scan(&hasMapping)
+	if err != nil || !hasMapping {
+		return titles
+	}
+
+	rows, err := h.DB.Pool.Query(c.Context(),
+		"SELECT r2_key, title FROM "+pgIdent(schema)+".documents WHERE r2_key = ANY($1)", keys)
+	if err != nil {
+		return titles
+	}
+	defer rows.Close()
+	for rows.Next() {
+		var key, title string
+		if rows.Scan(&key, &title) == nil {
+			titles[key] = title
+		}
+	}
+	return titles
 }
 
 func storageSettingsAdapt(req storageSettingsRequest, email string) storage.SaveInput {
