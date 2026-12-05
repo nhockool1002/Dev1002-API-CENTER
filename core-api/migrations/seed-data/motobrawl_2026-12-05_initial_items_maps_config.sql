@@ -1,0 +1,155 @@
+-- Seed dữ liệu cho Moto Brawl (motobrawl). File này CHẠY LẠI ở MỌI lần deploy (xem
+-- .github/workflows/deploy.yml) nên mọi câu lệnh PHẢI idempotent (ON CONFLICT ... DO NOTHING /
+-- DO UPDATE), không được giả định chỉ chạy đúng 1 lần.
+--
+-- Nguồn dữ liệu items: Sheet "Moto Brawl – Danh mục vật phẩm và giá" người dùng cung cấp
+-- (danh sách item THẬT đang có trên Frontend), 2 tab "Vật phẩm" (78 dòng) + "Nâng cấp" (5 dòng).
+-- Map vẫn là dữ liệu MẪU tối thiểu (đội game sẽ gửi đủ 20 map thật kèm min_lap_ms sau).
+--
+-- Quyết định khi chuyển từ Sheet (gom theo cột "Loại" dạng người đọc) sang schema items (PK
+-- item_code toàn cục, cột "type" riêng theo items CHECK constraint ở routes.go):
+--   - Loại -> type: "Xe"->bike, "Nhân vật"->char, "Vũ khí"->weapon, "Phụ kiện"->gear,
+--     "Vật phẩm tiêu hao"->supply, "Màu sơn xe"->paint, "Màu áo nhân vật"->suit,
+--     "Kiểu đồng hồ"->dash, (tab "Nâng cấp")->upgrade.
+--   - ĐỤNG MÃ: "Màu sơn xe" và "Màu áo nhân vật" dùng trùng tên màu (red/blue/green/...) nhưng
+--     items.item_code là PK DUY NHẤT toàn hệ thống (không theo từng type) -> đã thêm tiền tố
+--     "suit_" cho toàn bộ mã màu áo nhân vật (suit_red, suit_blue, ...) để tránh đụng với mã màu
+--     sơn xe (red, blue, ...) giữ nguyên không đổi. **CẦN XÁC NHẬN LẠI VỚI ĐỘI FRONTEND**: nếu
+--     Frontend hiện đang gọi với mã "red" cho cả 2 loại, BUY_ITEM/EQUIP_ITEM slot=suit sẽ cần
+--     gửi "suit_red" thay vì "red".
+--   - starter=true (cấp sẵn lúc REGISTER, xem motobrawl/auth.go) CHỈ áp dụng đúng 4 món có giá 0
+--     VÀ có ghi chú "Khởi đầu" trong Sheet: m_moped (bike), marine (char), fist (weapon),
+--     red (paint) — khớp đúng mô tả REGISTER đã viết "xe/nhân vật/vũ khí/màu sơn mặc định".
+--     Các món giá 0 KHÁC nhưng không có ghi chú "Khởi đầu" (glb, glb2 - bike; suit_stock - suit;
+--     gp - dash) KHÔNG cấp sẵn — người chơi tự BUY_ITEM (miễn phí, giá 0) rồi EQUIP_ITEM khi muốn.
+--   - sellable/sell_price: mọi món giá 0 (starter hoặc không) đặt sellable=false, sell_price=0
+--     (tránh việc bán lại món miễn phí sinh xu). Món có giá > 0 đặt sellable=true,
+--     sell_price = 50% giá mua (floor), theo đúng tỉ lệ bán lại đã dùng khi test (sayain
+--     1200->600, m_sr 50,000,000->25,000,000 khớp số liệu mẫu ban đầu).
+--   - Nhóm "upgrade" (armor/engine/cc/tires/nitro, tab "Nâng cấp"): price = giá Cấp 1,
+--     level_prices = đúng 6 giá Cấp 1..Cấp 6 trong Sheet, max_level=6, stackable=false,
+--     sellable=false (nâng cấp không bán lại được, theo UPGRADE_ITEM ở shop.go).
+--   - meta (JSONB, cột có sẵn trong schema): bike lưu base_speed_kmh (cột "Tốc độ gốc (km/h)"
+--     trong Sheet, không có cột riêng trong DB). 4 xe có ghi chú "Chỉ dùng màu gốc"
+--     (m_r15/m_r6/m_sr/m_ex) thêm paint_locked=true — CHỈ LƯU ĐỂ THAM KHẢO, EQUIP_ITEM hiện CHƯA
+--     chặn đổi màu sơn cho các xe này (business rule mới, ngoài 20 API gốc) — cần đội game xác
+--     nhận có muốn thêm logic chặn này không trước khi coi là hoàn chỉnh.
+SET search_path TO app_motobrawl, public;
+
+INSERT INTO items (item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active, sort_order, meta) VALUES
+	-- Xe (bike) — Tốc độ gốc (km/h) lưu vào meta.base_speed_kmh
+	('m_moped',  'bike', 'Xe máy 50',          0,         NULL, 0,         false, 0, NULL, false, true,  true, 1,  '{"base_speed_kmh":187}'::jsonb),
+	('sport',    'bike', 'Sport GP',           1500,      NULL, 750,       false, 0, NULL, true,  false, true, 2,  '{"base_speed_kmh":209}'::jsonb),
+	('naked',    'bike', 'Naked',              1200,      NULL, 600,       false, 0, NULL, true,  false, true, 3,  '{"base_speed_kmh":205}'::jsonb),
+	('cruiser',  'bike', 'Cruiser V-Twin',     1500,      NULL, 750,       false, 0, NULL, true,  false, true, 4,  '{"base_speed_kmh":204}'::jsonb),
+	('glb',      'bike', 'Mô tô 3D đen',       0,         NULL, 0,         false, 0, NULL, false, false, true, 5,  '{"base_speed_kmh":209}'::jsonb),
+	('glb2',     'bike', 'Siêu mô tô 3D',      0,         NULL, 0,         false, 0, NULL, false, false, true, 6,  '{"base_speed_kmh":209}'::jsonb),
+	('m_kx',     'bike', 'Cào cào mini 85',    2000,      NULL, 1000,      false, 0, NULL, true,  false, true, 7,  '{"base_speed_kmh":197}'::jsonb),
+	('m_ebike',  'bike', 'Cào cào điện Ve Sầu',2200,      NULL, 1100,      false, 0, NULL, true,  false, true, 8,  '{"base_speed_kmh":198}'::jsonb),
+	('m_moto',   'bike', 'Mô tô cổ điển',      2400,      NULL, 1200,      false, 0, NULL, true,  false, true, 9,  '{"base_speed_kmh":206}'::jsonb),
+	('m_sport1', 'bike', 'Sport Tia Chớp',     3200,      NULL, 1600,      false, 0, NULL, true,  false, true, 10, '{"base_speed_kmh":212}'::jsonb),
+	('m_sport2', 'bike', 'Siêu Sport Hắc Long',4500,      NULL, 2250,      false, 0, NULL, true,  false, true, 11, '{"base_speed_kmh":214}'::jsonb),
+	('m_r15',    'bike', 'Sport R150',         3800,      NULL, 1900,      false, 0, NULL, true,  false, true, 12, '{"base_speed_kmh":210,"paint_locked":true}'::jsonb),
+	('m_r6',     'bike', 'Sport R600',         6000,      NULL, 3000,      false, 0, NULL, true,  false, true, 13, '{"base_speed_kmh":218,"paint_locked":true}'::jsonb),
+	('m_sr',     'bike', 'Sport SR1000',       50000000,  NULL, 25000000,  false, 0, NULL, true,  false, true, 14, '{"base_speed_kmh":500,"paint_locked":true}'::jsonb),
+	('m_ex',     'bike', 'Côn tay EX 150',     99999999,  NULL, 49999999,  false, 0, NULL, true,  false, true, 15, '{"base_speed_kmh":310,"paint_locked":true}'::jsonb),
+
+	-- Nhân vật (char)
+	('marine',    'char', 'Lính không gian',     0,    NULL, 0,    false, 0, NULL, false, true,  true, 1,  NULL),
+	('mannequin', 'char', 'Ma-nơ-canh',          600,  NULL, 300,  false, 0, NULL, true,  false, true, 2,  NULL),
+	('santa',     'char', 'Ông già Noel',        1200, NULL, 600,  false, 0, NULL, true,  false, true, 3,  NULL),
+	('santa2',    'char', 'Ông già Noel xưởng quà',1400,NULL, 700,  false, 0, NULL, true,  false, true, 4,  NULL),
+	('soldier',   'char', 'Lính viễn tưởng',     1500, NULL, 750,  false, 0, NULL, true,  false, true, 5,  NULL),
+	('rogue',     'char', 'Đạo tặc trùm mũ',     1500, NULL, 750,  false, 0, NULL, true,  false, true, 6,  NULL),
+	('skeleton',  'char', 'Chiến binh xương',    1600, NULL, 800,  false, 0, NULL, true,  false, true, 7,  NULL),
+	('plague',    'char', 'Bác sĩ dịch hạch',    1700, NULL, 850,  false, 0, NULL, true,  false, true, 8,  NULL),
+	('knight',    'char', 'Hiệp sĩ giáp sắt',    1800, NULL, 900,  false, 0, NULL, true,  false, true, 9,  NULL),
+	('astro',     'char', 'Phi hành gia',        1800, NULL, 900,  false, 0, NULL, true,  false, true, 10, NULL),
+	('ninja',     'char', 'Ninja',               2000, NULL, 1000, false, 0, NULL, true,  false, true, 11, NULL),
+	('vampire',   'char', 'Ma cà rồng',          2000, NULL, 1000, false, 0, NULL, true,  false, true, 12, NULL),
+	('cyborg',    'char', 'Người máy',           2200, NULL, 1100, false, 0, NULL, true,  false, true, 13, NULL),
+	('barbarian', 'char', 'Chiến binh man di',   2200, NULL, 1100, false, 0, NULL, true,  false, true, 14, NULL),
+	('troll',     'char', 'Quỷ khổng lồ',        2600, NULL, 1300, false, 0, NULL, true,  false, true, 15, NULL),
+	('samurai',   'char', 'Samurai',             2800, NULL, 1400, false, 0, NULL, true,  false, true, 16, NULL),
+	('dragon',    'char', 'Long nhân',           3000, NULL, 1500, false, 0, NULL, true,  false, true, 17, NULL),
+
+	-- Vũ khí (weapon)
+	('fist',  'weapon', 'Tay không',     0,    NULL, 0,    false, 0, NULL, false, true,  true, 1, NULL),
+	('bat',   'weapon', 'Gậy bóng chày', 500,  NULL, 250,  false, 0, NULL, true,  false, true, 2, NULL),
+	('chain', 'weapon', 'Xích sắt',      1200, NULL, 600,  false, 0, NULL, true,  false, true, 3, NULL),
+	('baton', 'weapon', 'Dùi cui điện',  2200, NULL, 1100, false, 0, NULL, true,  false, true, 4, NULL),
+
+	-- Phụ kiện (gear)
+	('rain',    'gear', 'Lốp đi mưa',        900,  NULL, 450,  false, 0, NULL, true, false, true, 1, NULL),
+	('led',     'gear', 'Đèn pha LED',       700,  NULL, 350,  false, 0, NULL, true, false, true, 2, NULL),
+	('radar',   'gear', 'Máy dò cảnh sát',   1100, NULL, 550,  false, 0, NULL, true, false, true, 3, NULL),
+	('guard',   'gear', 'Giáp bảo hộ',       1200, NULL, 600,  false, 0, NULL, true, false, true, 4, NULL),
+	('tank',    'gear', 'Bình xăng lớn',     900,  NULL, 450,  false, 0, NULL, true, false, true, 5, NULL),
+	('sponsor', 'gear', 'Hợp đồng tài trợ',  2500, NULL, 1250, false, 0, NULL, true, false, true, 6, NULL),
+
+	-- Vật phẩm tiêu hao (supply) — stackable=true, dùng trong USE_ITEM/BUY_ITEM qty>1
+	('kit',    'supply', 'Bộ sửa xe nhanh',    250,  NULL, 125, true, 0, NULL, true, false, true, 1, NULL),
+	('nos',    'supply', 'Bình nitro phụ',     200,  NULL, 100, true, 0, NULL, true, false, true, 2, NULL),
+	('shield', 'supply', 'Khiên chống té',     300,  NULL, 150, true, 0, NULL, true, false, true, 3, NULL),
+	('sayain', 'supply', 'Sayain',             1200, NULL, 600, true, 0, NULL, true, false, true, 4, NULL),
+	('dash',   'supply', 'Siêu tốc',           400,  NULL, 200, true, 0, NULL, true, false, true, 5, NULL),
+	('snack',  'supply', 'Cơm hộp mang theo',  150,  NULL, 75,  true, 0, NULL, true, false, true, 6, NULL),
+
+	-- Màu sơn xe (paint)
+	('red',    'paint', 'Đỏ đua',    0,   NULL, 0,   false, 0, NULL, false, true,  true, 1,  NULL),
+	('blue',   'paint', 'Xanh dương',200, NULL, 100, false, 0, NULL, true,  false, true, 2,  NULL),
+	('green',  'paint', 'Xanh lá',   200, NULL, 100, false, 0, NULL, true,  false, true, 3,  NULL),
+	('yellow', 'paint', 'Vàng',      200, NULL, 100, false, 0, NULL, true,  false, true, 4,  NULL),
+	('orange', 'paint', 'Cam',       200, NULL, 100, false, 0, NULL, true,  false, true, 5,  NULL),
+	('purple', 'paint', 'Tím',       200, NULL, 100, false, 0, NULL, true,  false, true, 6,  NULL),
+	('cyan',   'paint', 'Xanh ngọc', 200, NULL, 100, false, 0, NULL, true,  false, true, 7,  NULL),
+	('pink',   'paint', 'Hồng',      200, NULL, 100, false, 0, NULL, true,  false, true, 8,  NULL),
+	('white',  'paint', 'Trắng',     300, NULL, 150, false, 0, NULL, true,  false, true, 9,  NULL),
+	('black',  'paint', 'Đen nhám',  300, NULL, 150, false, 0, NULL, true,  false, true, 10, NULL),
+
+	-- Màu áo nhân vật (suit) — mã có tiền tố "suit_" để tránh đụng item_code với "Màu sơn xe" (xem chú thích đầu file)
+	('suit_stock',  'suit', 'Màu gốc', 0,   NULL, 0,   false, 0, NULL, false, false, true, 1,  NULL),
+	('suit_red',    'suit', 'Đỏ',      150, NULL, 75,  false, 0, NULL, true,  false, true, 2,  NULL),
+	('suit_blue',   'suit', 'Xanh dương',150,NULL, 75,  false, 0, NULL, true,  false, true, 3,  NULL),
+	('suit_green',  'suit', 'Xanh lá', 150, NULL, 75,  false, 0, NULL, true,  false, true, 4,  NULL),
+	('suit_yellow', 'suit', 'Vàng',    150, NULL, 75,  false, 0, NULL, true,  false, true, 5,  NULL),
+	('suit_orange', 'suit', 'Cam',     150, NULL, 75,  false, 0, NULL, true,  false, true, 6,  NULL),
+	('suit_purple', 'suit', 'Tím',     150, NULL, 75,  false, 0, NULL, true,  false, true, 7,  NULL),
+	('suit_cyan',   'suit', 'Xanh ngọc',150, NULL, 75,  false, 0, NULL, true,  false, true, 8,  NULL),
+	('suit_pink',   'suit', 'Hồng',    150, NULL, 75,  false, 0, NULL, true,  false, true, 9,  NULL),
+	('suit_black',  'suit', 'Đen',     200, NULL, 100, false, 0, NULL, true,  false, true, 10, NULL),
+
+	-- Kiểu đồng hồ (dash)
+	('gp',     'dash', 'GP Digital',    0,   NULL, 0,   false, 0, NULL, false, false, true, 1, NULL),
+	('analog', 'dash', 'Kim cổ điển',   300, NULL, 150, false, 0, NULL, true,  false, true, 2, NULL),
+	('lcd',    'dash', 'LCD hổ phách',  400, NULL, 200, false, 0, NULL, true,  false, true, 3, NULL),
+	('neon',   'dash', 'Neon',         600, NULL, 300, false, 0, NULL, true,  false, true, 4, NULL),
+	('carbon', 'dash', 'Carbon đôi',    800, NULL, 400, false, 0, NULL, true,  false, true, 5, NULL),
+	('mini',   'dash', 'Tối giản',      200, NULL, 100, false, 0, NULL, true,  false, true, 6, NULL),
+
+	-- Nâng cấp (upgrade) — level_prices = đúng 6 giá Cấp 1..Cấp 6 từ tab "Nâng cấp"
+	('armor',  'upgrade', 'Khung gia cố',      500, '[500,1200,2400,4000,6000,9000]'::jsonb,     0, false, 6, NULL, false, false, true, 1, NULL),
+	('engine', 'upgrade', 'Độ máy',            700, '[700,1600,3000,5000,7500,11000]'::jsonb,    0, false, 6, NULL, false, false, true, 2, NULL),
+	('cc',     'upgrade', 'Dung tích xi lanh', 800, '[800,1800,3200,5200,8000,12000]'::jsonb,     0, false, 6, NULL, false, false, true, 3, NULL),
+	('tires',  'upgrade', 'Lốp bám đường',     500, '[500,1200,2400,4000,6000,9000]'::jsonb,     0, false, 6, NULL, false, false, true, 4, NULL),
+	('nitro',  'upgrade', 'Bình Nitro',        600, '[600,1400,2600,4200,6500,9500]'::jsonb,     0, false, 6, NULL, false, false, true, 5, NULL)
+ON CONFLICT (item_code) DO UPDATE SET
+	type = EXCLUDED.type, name = EXCLUDED.name, price = EXCLUDED.price, level_prices = EXCLUDED.level_prices,
+	sell_price = EXCLUDED.sell_price, stackable = EXCLUDED.stackable, max_level = EXCLUDED.max_level,
+	stock = EXCLUDED.stock, sellable = EXCLUDED.sellable, starter = EXCLUDED.starter, active = EXCLUDED.active,
+	sort_order = EXCLUDED.sort_order, meta = EXCLUDED.meta, updated_at = NOW();
+
+-- Vài map mẫu để test SUBMIT_RESULT/GET_LEADERBOARD — đội game sẽ gửi đủ 20 map thật kèm
+-- ngưỡng min_lap_ms chính xác theo từng map (xem mục 6 Order Format #16/#17).
+INSERT INTO maps (map_id, name, default_laps, lap_length_m, min_lap_ms, active) VALUES
+	('hem',      'Con Hẻm',       3, 900,  25000, true),
+	('dongque',  'Đồng Quê',      2, 1500, 40000, true),
+	('elephant', 'Núi Con Voi',   2, 2200, 55000, true)
+ON CONFLICT (map_id) DO NOTHING;
+
+INSERT INTO app_config (key, value) VALUES
+	('min_build',    '"v1"'::jsonb),
+	('latest_build', '"v1"'::jsonb),
+	('notice',       'null'::jsonb),
+	('features',     '{"cheat": false, "forgot_password": false, "leaderboard": true}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
