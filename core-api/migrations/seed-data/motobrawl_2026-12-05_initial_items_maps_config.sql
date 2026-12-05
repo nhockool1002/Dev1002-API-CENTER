@@ -39,9 +39,11 @@ SET search_path TO app_motobrawl, public;
 INSERT INTO items (item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active, sort_order, meta) VALUES
 	-- Xe (bike) — Tốc độ gốc (km/h) lưu vào meta.base_speed_kmh
 	('m_moped',  'bike', 'Xe máy 50',          0,         NULL, 0,         false, 0, NULL, false, true,  true, 1,  '{"base_speed_kmh":187}'::jsonb),
-	('sport',    'bike', 'Sport GP',           1500,      NULL, 750,       false, 0, NULL, true,  false, true, 2,  '{"base_speed_kmh":209}'::jsonb),
-	('naked',    'bike', 'Naked',              1200,      NULL, 600,       false, 0, NULL, true,  false, true, 3,  '{"base_speed_kmh":205}'::jsonb),
-	('cruiser',  'bike', 'Cruiser V-Twin',     1500,      NULL, 750,       false, 0, NULL, true,  false, true, 4,  '{"base_speed_kmh":204}'::jsonb),
+	-- sport/naked/cruiser: loại bỏ khỏi cửa hàng + kho đồ theo yêu cầu người dùng 2026-12-05
+	-- (active=false, không xoá hẳn vì chưa chắc có người chơi nào đã sở hữu từ trước).
+	('sport',    'bike', 'Sport GP',           1500,      NULL, 750,       false, 0, NULL, true,  false, false, 2,  '{"base_speed_kmh":209}'::jsonb),
+	('naked',    'bike', 'Naked',              1200,      NULL, 600,       false, 0, NULL, true,  false, false, 3,  '{"base_speed_kmh":205}'::jsonb),
+	('cruiser',  'bike', 'Cruiser V-Twin',     1500,      NULL, 750,       false, 0, NULL, true,  false, false, 4,  '{"base_speed_kmh":204}'::jsonb),
 	('glb',      'bike', 'Mô tô 3D đen',       0,         NULL, 0,         false, 0, NULL, false, false, true, 5,  '{"base_speed_kmh":209}'::jsonb),
 	('glb2',     'bike', 'Siêu mô tô 3D',      0,         NULL, 0,         false, 0, NULL, false, false, true, 6,  '{"base_speed_kmh":209}'::jsonb),
 	('m_kx',     'bike', 'Cào cào mini 85',    2000,      NULL, 1000,      false, 0, NULL, true,  false, true, 7,  '{"base_speed_kmh":197}'::jsonb),
