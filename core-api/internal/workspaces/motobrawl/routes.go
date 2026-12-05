@@ -218,6 +218,11 @@ func init() {
 			CHECK (reason IN ('buy','sell','upgrade','race_reward','admin','spend','bonus','task','checkin','tournament','event','mail'));
 		ALTER TABLE maps ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
 		ALTER TABLE maps ADD COLUMN IF NOT EXISTS always_open BOOLEAN NOT NULL DEFAULT false;
+		-- "purchasable" (yêu cầu người dùng 2026-12-06): phân biệt "hiện trong cửa hàng" (active)
+		-- với "mua được bằng xu" — có món (vd vật phẩm sự kiện) cần hiện trong GET_CATALOG để
+		-- người chơi biết tới nhưng CHỈ nhận được qua ADMIN_GIVE_ITEM/thư/sự kiện, không qua
+		-- BUY_ITEM. Mặc định true để không đổi hành vi các món hiện có.
+		ALTER TABLE items ADD COLUMN IF NOT EXISTS purchasable BOOLEAN NOT NULL DEFAULT true;
 		ALTER TABLE races ADD COLUMN IF NOT EXISTS tournament_id VARCHAR(24);
 		ALTER TABLE races ADD COLUMN IF NOT EXISTS stage INT;
 		ALTER TABLE races ADD COLUMN IF NOT EXISTS event_points INT NOT NULL DEFAULT 0;

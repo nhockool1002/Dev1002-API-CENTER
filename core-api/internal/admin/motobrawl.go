@@ -55,7 +55,7 @@ func (h *Handlers) ListMotobrawlItems(c *fiber.Ctx) error {
 	}
 	rows, err := h.DB.Pool.Query(c.Context(), `
 		SELECT item_code, type, name, price, level_prices, sell_price, stackable, max_level,
-		       stock, sellable, starter, active, sort_order, meta
+		       stock, sellable, starter, active, purchasable, sort_order, meta
 		FROM app_motobrawl.items ORDER BY type, sort_order, item_code`)
 	if err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
@@ -80,6 +80,7 @@ type itemPayload struct {
 	Sellable    *bool        `json:"sellable"`
 	Starter     *bool        `json:"starter"`
 	Active      *bool        `json:"active"`
+	Purchasable *bool        `json:"purchasable"`
 	SortOrder   *int         `json:"sort_order"`
 	Meta        *interface{} `json:"meta"`
 }
@@ -124,6 +125,10 @@ func (h *Handlers) CreateMotobrawlItem(c *fiber.Ctx) error {
 	if p.Starter != nil {
 		starter = *p.Starter
 	}
+	purchasable := true
+	if p.Purchasable != nil {
+		purchasable = *p.Purchasable
+	}
 	sortOrder := 0
 	if p.SortOrder != nil {
 		sortOrder = *p.SortOrder
@@ -143,9 +148,9 @@ func (h *Handlers) CreateMotobrawlItem(c *fiber.Ctx) error {
 
 	_, err := h.DB.Pool.Exec(c.Context(), `
 		INSERT INTO app_motobrawl.items
-			(item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active, sort_order, meta)
-		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14)`,
-		*p.ItemCode, *p.Type, *p.Name, *p.Price, levelPrices, sellPrice, stackable, maxLevel, stock, sellable, starter, active, sortOrder, meta)
+			(item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active, purchasable, sort_order, meta)
+		VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13,$14,$15)`,
+		*p.ItemCode, *p.Type, *p.Name, *p.Price, levelPrices, sellPrice, stackable, maxLevel, stock, sellable, starter, active, purchasable, sortOrder, meta)
 	if err != nil {
 		if workspaces.IsUniqueViolation(err) {
 			return response.Fail(c, apperrors.New(409, "MOTO_ITEM_EXISTS", "item_code này đã tồn tại."))
@@ -208,6 +213,9 @@ func (h *Handlers) UpdateMotobrawlItem(c *fiber.Ctx) error {
 	}
 	if p.Active != nil {
 		add("active", *p.Active)
+	}
+	if p.Purchasable != nil {
+		add("purchasable", *p.Purchasable)
 	}
 	if p.SortOrder != nil {
 		add("sort_order", *p.SortOrder)

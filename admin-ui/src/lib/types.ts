@@ -205,6 +205,7 @@ export interface MotobrawlItem {
   sellable: boolean;
   starter: boolean;
   active: boolean;
+  purchasable: boolean;
   sort_order: number;
   meta: Record<string, unknown> | null;
 }

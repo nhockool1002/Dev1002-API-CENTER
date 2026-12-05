@@ -16,8 +16,9 @@ import (
 )
 
 var (
-	errItemNotFound      = apperrors.New(404, "MOTO_SHOP_ITEM_NOT_FOUND", "Vật phẩm không tồn tại.")
-	errInsufficientCoins = apperrors.New(402, "MOTO_SHOP_INSUFFICIENT_COINS", "Không đủ xu.")
+	errItemNotFound       = apperrors.New(404, "MOTO_SHOP_ITEM_NOT_FOUND", "Vật phẩm không tồn tại.")
+	errInsufficientCoins  = apperrors.New(402, "MOTO_SHOP_INSUFFICIENT_COINS", "Không đủ xu.")
+	errItemNotPurchasable = apperrors.New(409, "MOTO_SHOP_NOT_PURCHASABLE", "Vật phẩm này không thể mua trực tiếp, chỉ nhận qua quà tặng/sự kiện.")
 )
 
 func init() {
@@ -29,10 +30,13 @@ func init() {
 			{Name: "type", In: "query", Type: "string", Enum: []string{"bike", "char", "weapon", "gear", "supply", "upgrade", "paint", "suit", "dash"}},
 		},
 		SuccessSample: map[string]interface{}{"items": []interface{}{
-			map[string]interface{}{"item_code": "m_sr", "type": "bike", "name": "Sport SR1000", "price": 50000000, "sell_price": 25000000, "stackable": false, "max_level": 0, "stock": nil, "active": true},
+			map[string]interface{}{"item_code": "m_sr", "type": "bike", "name": "Sport SR1000", "price": 50000000, "sell_price": 25000000, "stackable": false, "max_level": 0, "stock": nil, "active": true, "purchasable": true},
 		}},
-		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo danh mục cửa hàng."}},
-		Handler:   handleGetCatalog,
+		Changelog: []workspaces.ChangelogEntry{
+			{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo danh mục cửa hàng."},
+			{Version: "1.1.0", Date: "2026-12-06", Note: "Thêm field purchasable — hiện trong cửa hàng nhưng chỉ nhận qua quà tặng/sự kiện (không mua bằng xu)."},
+		},
+		Handler: handleGetCatalog,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -51,9 +55,13 @@ func init() {
 			{Code: "MOTO_SHOP_ALREADY_OWNED", HTTPStatus: 409, Message: "Bạn đã sở hữu vật phẩm này."},
 			{Code: "MOTO_SHOP_OUT_OF_STOCK", HTTPStatus: 409, Message: "Vật phẩm đã hết hàng."},
 			{Code: "MOTO_SHOP_ITEM_NOT_FOUND", HTTPStatus: 404, Message: "Vật phẩm không tồn tại."},
+			{Code: "MOTO_SHOP_NOT_PURCHASABLE", HTTPStatus: 409, Message: "Vật phẩm này không thể mua trực tiếp, chỉ nhận qua quà tặng/sự kiện."},
 		},
-		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo mua vật phẩm."}},
-		Handler:   handleBuyItem,
+		Changelog: []workspaces.ChangelogEntry{
+			{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo mua vật phẩm."},
+			{Version: "1.1.0", Date: "2026-12-06", Note: "Từ chối mua món purchasable=false (vật phẩm chỉ tặng qua sự kiện/admin)."},
+		},
+		Handler: handleBuyItem,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -107,16 +115,17 @@ type itemRow struct {
 	sellable    bool
 	starter     bool
 	active      bool
+	purchasable bool
 }
 
 func loadItem(c *fiber.Ctx, tx pgx.Tx, itemCode string) (*itemRow, *apperrors.AppError) {
 	var it itemRow
 	var levelPricesRaw []byte
 	row := tx.QueryRow(c.Context(), `
-		SELECT item_code, type, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active
+		SELECT item_code, type, price, level_prices, sell_price, stackable, max_level, stock, sellable, starter, active, purchasable
 		FROM items WHERE item_code = $1`, itemCode)
 	if err := row.Scan(&it.itemCode, &it.itemType, &it.price, &levelPricesRaw, &it.sellPrice, &it.stackable,
-		&it.maxLevel, &it.stock, &it.sellable, &it.starter, &it.active); err != nil {
+		&it.maxLevel, &it.stock, &it.sellable, &it.starter, &it.active, &it.purchasable); err != nil {
 		if err == pgx.ErrNoRows {
 			return nil, errItemNotFound
 		}
@@ -131,7 +140,7 @@ func loadItem(c *fiber.Ctx, tx pgx.Tx, itemCode string) (*itemRow, *apperrors.Ap
 func handleGetCatalog(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
 	typeFilter := c.Query("type")
 	rows, err := tx.Query(c.Context(), `
-		SELECT item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, active
+		SELECT item_code, type, name, price, level_prices, sell_price, stackable, max_level, stock, active, purchasable
 		FROM items WHERE active = true AND ($1 = '' OR type = $1) ORDER BY type, sort_order, item_code`, typeFilter)
 	if err != nil {
 		return nil, apperrors.ErrInternal
@@ -142,16 +151,17 @@ func handleGetCatalog(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *work
 	for rows.Next() {
 		var itemCode, itemType, name string
 		var price, sellPrice int64
-		var stackable, active bool
+		var stackable, active, purchasable bool
 		var maxLevel int
 		var stock *int
 		var levelPricesRaw []byte
-		if err := rows.Scan(&itemCode, &itemType, &name, &price, &levelPricesRaw, &sellPrice, &stackable, &maxLevel, &stock, &active); err != nil {
+		if err := rows.Scan(&itemCode, &itemType, &name, &price, &levelPricesRaw, &sellPrice, &stackable, &maxLevel, &stock, &active, &purchasable); err != nil {
 			return nil, apperrors.ErrInternal
 		}
 		entry := map[string]interface{}{
 			"item_code": itemCode, "type": itemType, "name": name, "price": price, "sell_price": sellPrice,
 			"stackable": stackable, "max_level": maxLevel, "stock": stockToJSON(stock), "active": active,
+			"purchasable": purchasable,
 		}
 		if len(levelPricesRaw) > 0 {
 			var lp []int64
@@ -199,6 +209,9 @@ func handleBuyItem(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspa
 	}
 	if !it.active {
 		return nil, errItemNotFound
+	}
+	if !it.purchasable {
+		return nil, errItemNotPurchasable
 	}
 	if !it.stackable {
 		qty = 1

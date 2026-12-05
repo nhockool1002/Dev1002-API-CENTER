@@ -42,20 +42,21 @@ type ItemForm = {
   sellable: boolean;
   starter: boolean;
   active: boolean;
+  purchasable: boolean;
   sort_order: string;
   level_prices: string;
 };
 
 const emptyForm: ItemForm = {
   item_code: "", type: "bike", name: "", price: "0", sell_price: "0", stackable: false,
-  max_level: "0", stock: "", sellable: true, starter: false, active: true, sort_order: "0", level_prices: "",
+  max_level: "0", stock: "", sellable: true, starter: false, active: true, purchasable: true, sort_order: "0", level_prices: "",
 };
 
 function itemToForm(it: MotobrawlItem): ItemForm {
   return {
     item_code: it.item_code, type: it.type, name: it.name, price: String(it.price), sell_price: String(it.sell_price),
     stackable: it.stackable, max_level: String(it.max_level), stock: it.stock == null ? "" : String(it.stock),
-    sellable: it.sellable, starter: it.starter, active: it.active, sort_order: String(it.sort_order),
+    sellable: it.sellable, starter: it.starter, active: it.active, purchasable: it.purchasable, sort_order: String(it.sort_order),
     level_prices: it.level_prices ? it.level_prices.join(",") : "",
   };
 }
@@ -195,6 +196,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
       sellable: editing.sellable,
       starter: editing.starter,
       active: editing.active,
+      purchasable: editing.purchasable,
       sort_order: Number(editing.sort_order) || 0,
       level_prices: editing.level_prices.trim()
         ? editing.level_prices.split(",").map((s) => Number(s.trim())).filter((n) => !Number.isNaN(n))
@@ -258,6 +260,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
                 <th className="border-b border-border py-2.5 pr-3">Giá</th>
                 <th className="border-b border-border py-2.5 pr-3">Giá bán lại</th>
                 <th className="border-b border-border py-2.5 pr-3">Kích hoạt</th>
+                <th className="border-b border-border py-2.5 pr-3">Mua được</th>
                 <th className="border-b border-border py-2.5"></th>
               </tr>
             </thead>
@@ -270,6 +273,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
                   <td className="border-b border-white/5 py-2 pr-3 tabular-nums text-slate-300">{it.price.toLocaleString()}</td>
                   <td className="border-b border-white/5 py-2 pr-3 tabular-nums text-slate-300">{it.sell_price.toLocaleString()}</td>
                   <td className="border-b border-white/5 py-2 pr-3">{it.active ? "✓" : "—"}</td>
+                  <td className="border-b border-white/5 py-2 pr-3">{it.purchasable ? "✓" : "—"}</td>
                   <td className="border-b border-white/5 py-2 text-right">
                     <div className="flex justify-end gap-3 text-xs font-medium">
                       <button className="text-brand-600 hover:underline" onClick={() => { setIsNew(false); setEditing(itemToForm(it)); }}>
@@ -286,7 +290,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
               ))}
               {filtered.length === 0 && (
                 <tr>
-                  <td colSpan={7} className="py-6 text-center text-slate-500">
+                  <td colSpan={8} className="py-6 text-center text-slate-500">
                     Không có vật phẩm nào trong nhóm này.
                   </td>
                 </tr>
@@ -346,6 +350,10 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
               <label className="flex items-center gap-1.5">
                 <input type="checkbox" checked={editing.active} onChange={(e) => setEditing({ ...editing, active: e.target.checked })} />
                 Kích hoạt (hiện trong GET_CATALOG)
+              </label>
+              <label className="flex items-center gap-1.5">
+                <input type="checkbox" checked={editing.purchasable} onChange={(e) => setEditing({ ...editing, purchasable: e.target.checked })} />
+                Mua được bằng xu (tắt = chỉ tặng qua quà/sự kiện)
               </label>
             </div>
           </div>

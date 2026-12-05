@@ -96,6 +96,14 @@ INSERT INTO items (item_code, type, name, price, level_prices, sell_price, stack
 	('sayain', 'supply', 'Sayain',             1200, NULL, 600, true, 0, NULL, true, false, true, 4, NULL),
 	('dash',   'supply', 'Siêu tốc',           400,  NULL, 200, true, 0, NULL, true, false, true, 5, NULL),
 	('snack',  'supply', 'Cơm hộp mang theo',  150,  NULL, 75,  true, 0, NULL, true, false, true, 6, NULL),
+	-- vientanghinh (yêu cầu người dùng 2026-12-06): hiện trong cửa hàng để người chơi biết tới,
+	-- nhưng KHÔNG mua được bằng xu — chỉ admin tặng qua ADMIN_GIVE_ITEM/thư/sự kiện (purchasable
+	-- = false, set riêng dưới cùng file này). sellable=false để chặn người chơi "rút xu" từ món
+	-- được tặng miễn phí. Hiệu ứng (tàng hình/xuyên vật cản/mất dấu cảnh sát/bất tử 15s) do CLIENT
+	-- tự xử lý khi USE_ITEM trừ 1 lượt — server chỉ theo dõi số lượng, không có logic gameplay
+	-- riêng (giống các món supply khác).
+	('vientanghinh', 'supply', 'Viên nhộng tàng hình', 2000, NULL, 0, true, 0, NULL, false, false, true, 7,
+		'{"description":"Trong 15s sử dụng: tàng hình, đi xuyên qua tất cả xe và vật cản trên đường, cảnh sát mất dấu, bất tử.","effect_duration_s":15}'::jsonb),
 
 	-- Màu sơn xe (paint)
 	('red',    'paint', 'Đỏ đua',    0,   NULL, 0,   false, 0, NULL, false, true,  true, 1,  NULL),
@@ -231,6 +239,11 @@ UPDATE maps SET sort_order = 2 WHERE map_id = 'dongque';
 UPDATE maps SET always_open = true, sort_order = 21 WHERE map_id = 'nordic';
 UPDATE maps SET always_open = true, sort_order = 22 WHERE map_id = 'redcanyon';
 UPDATE maps SET always_open = true, sort_order = 23 WHERE map_id = 'neonring';
+
+-- vientanghinh: hiện trong GET_CATALOG (active=true) nhưng KHÔNG mua được qua BUY_ITEM
+-- (purchasable=false — xem shop.go handleBuyItem). Cột purchasable không có trong câu INSERT
+-- INTO items phía trên (mặc định true cho mọi món cũ) nên set riêng ở đây.
+UPDATE items SET purchasable = false WHERE item_code = 'vientanghinh';
 
 -- checkin_rewards: mốc thưởng 7 ngày (Order Format #35/#36) — số liệu MẪU, chỉnh qua Data
 -- Browser (bảng checkin_rewards) khi đội game chốt số thật.
