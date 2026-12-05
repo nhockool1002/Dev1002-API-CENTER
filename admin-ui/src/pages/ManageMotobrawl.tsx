@@ -548,11 +548,19 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
 function GiveItemModal({
   appCode, user, onClose, onDone, setError,
 }: { appCode: string; user: MotobrawlUser; onClose: () => void; onDone: () => void; setError: (m: string | null) => void }) {
+  const [catalog, setCatalog] = useState<MotobrawlItem[] | null>(null);
   const [items, setItems] = useState<{ item_code: string; qty: string }[]>([{ item_code: "", qty: "1" }]);
   const [coins, setCoins] = useState("0");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
   const [note, setNote] = useState("");
+
+  useEffect(() => {
+    api
+      .get<{ items: MotobrawlItem[] }>(`/admin/apps/${appCode}/motobrawl/items`)
+      .then((r) => setCatalog(r.items))
+      .catch((err) => setError(err instanceof ApiError ? err.message : "Không thể tải danh mục vật phẩm."));
+  }, [appCode]);
 
   const submit = async () => {
     const payloadItems = items
@@ -578,11 +586,17 @@ function GiveItemModal({
       </p>
       {items.map((it, idx) => (
         <div key={idx} className="mb-2 flex gap-2">
-          <Input
-            placeholder="item_code"
+          <Select
             value={it.item_code}
             onChange={(e) => setItems(items.map((x, i) => (i === idx ? { ...x, item_code: e.target.value } : x)))}
-          />
+          >
+            <option value="">-- Chọn vật phẩm --</option>
+            {(catalog ?? []).map((ci) => (
+              <option key={ci.item_code} value={ci.item_code}>
+                {ci.name} — {ci.item_code}
+              </option>
+            ))}
+          </Select>
           <Input
             className="w-24"
             type="number"
