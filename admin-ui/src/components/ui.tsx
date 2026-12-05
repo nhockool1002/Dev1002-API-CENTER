@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 
 export function Card({ title, actions, children }: { title?: ReactNode; actions?: ReactNode; children: ReactNode }) {
   return (
@@ -71,6 +71,134 @@ export function Select(props: React.SelectHTMLAttributes<HTMLSelectElement>) {
       {...props}
       className={`w-full rounded-xl border border-border bg-white/5 px-3 py-1.5 text-sm text-slate-100 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500 ${props.className ?? ""}`}
     />
+  );
+}
+
+export interface ComboboxOption {
+  value: string;
+  label: string;
+  sublabel?: string;
+}
+export interface ComboboxGroup {
+  label: string;
+  options: ComboboxOption[];
+}
+
+// Combobox: select gộp theo nhóm (section) + gõ để lọc nhanh (autocomplete), theo yêu cầu
+// người dùng 2026-12-06 cho dropdown chọn vật phẩm trong modal "Tặng vật phẩm" — danh mục
+// ~80 món, select phẳng khó tìm.
+export function Combobox({
+  groups,
+  value,
+  onChange,
+  placeholder = "Tìm kiếm...",
+  className = "",
+}: {
+  groups: ComboboxGroup[];
+  value: string;
+  onChange: (value: string) => void;
+  placeholder?: string;
+  className?: string;
+}) {
+  const [open, setOpen] = useState(false);
+  const [query, setQuery] = useState("");
+  const rootRef = useRef<HTMLDivElement>(null);
+
+  const selected = useMemo(() => {
+    for (const g of groups) {
+      const found = g.options.find((o) => o.value === value);
+      if (found) return found;
+    }
+    return null;
+  }, [groups, value]);
+
+  useEffect(() => {
+    if (!open) setQuery(selected ? selected.label : "");
+  }, [selected, open]);
+
+  useEffect(() => {
+    if (!open) return;
+    function onDocClick(e: MouseEvent) {
+      if (rootRef.current && !rootRef.current.contains(e.target as Node)) {
+        setOpen(false);
+      }
+    }
+    document.addEventListener("mousedown", onDocClick);
+    return () => document.removeEventListener("mousedown", onDocClick);
+  }, [open]);
+
+  const q = query.trim().toLowerCase();
+  const filteredGroups = groups
+    .map((g) => ({
+      label: g.label,
+      options: !q
+        ? g.options
+        : g.options.filter(
+            (o) =>
+              o.label.toLowerCase().includes(q) ||
+              o.value.toLowerCase().includes(q) ||
+              (o.sublabel ?? "").toLowerCase().includes(q),
+          ),
+    }))
+    .filter((g) => g.options.length > 0);
+
+  return (
+    <div ref={rootRef} className={`relative ${className}`}>
+      <input
+        value={open ? query : selected ? selected.label : ""}
+        onChange={(e) => setQuery(e.target.value)}
+        onFocus={() => {
+          setOpen(true);
+          setQuery("");
+        }}
+        placeholder={placeholder}
+        className="w-full rounded-xl border border-border bg-white/5 px-3 py-1.5 text-sm text-slate-100 placeholder:text-slate-500 focus:border-brand-500 focus:outline-none focus:ring-1 focus:ring-brand-500"
+      />
+      {open && (
+        <div className="absolute z-20 mt-1 max-h-64 w-full overflow-y-auto rounded-xl border border-border bg-surface shadow-xl shadow-black/40">
+          {value && (
+            <button
+              type="button"
+              onMouseDown={(e) => e.preventDefault()}
+              onClick={() => {
+                onChange("");
+                setQuery("");
+                setOpen(false);
+              }}
+              className="block w-full px-3 py-1.5 text-left text-xs text-slate-500 hover:bg-white/5"
+            >
+              -- Bỏ chọn --
+            </button>
+          )}
+          {filteredGroups.length === 0 && <div className="px-3 py-2 text-xs text-slate-500">Không tìm thấy.</div>}
+          {filteredGroups.map((g) => (
+            <div key={g.label}>
+              <div className="sticky top-0 bg-surface px-3 py-1 text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                {g.label}
+              </div>
+              {g.options.map((o) => (
+                <button
+                  type="button"
+                  key={o.value}
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => {
+                    onChange(o.value);
+                    setQuery(o.label);
+                    setOpen(false);
+                  }}
+                  className={`block w-full px-3 py-1.5 text-left text-sm hover:bg-brand-500/10 ${
+                    o.value === value ? "bg-brand-500/15 text-brand-400" : "text-slate-200"
+                  }`}
+                >
+                  {o.label}
+                  {o.sublabel && <span className="ml-1 text-xs text-slate-500">— {o.sublabel}</span>}
+                </button>
+              ))}
+            </div>
+          ))}
+        </div>
+      )}
+    </div>
   );
 }
 

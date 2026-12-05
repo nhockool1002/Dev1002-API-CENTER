@@ -1,4 +1,4 @@
-import { useEffect, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { useParams } from "react-router-dom";
 import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
@@ -6,7 +6,7 @@ import type {
   MotobrawlItem, MotobrawlUsersResult, MotobrawlUser, MotobrawlUserDetail,
   MotobrawlTask, MotobrawlTournament, MotobrawlEvent,
 } from "../lib/types";
-import { Button, Card, ErrorBanner, Field, Input, Modal, Select } from "../components/ui";
+import { Button, Card, Combobox, ErrorBanner, Field, Input, Modal, Select, type ComboboxGroup } from "../components/ui";
 
 function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
@@ -20,6 +20,13 @@ function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
 // "Quản trị" (CMS) riêng cho app motobrawl: CRUD vật phẩm, điều chỉnh xu, quản lý quyền
 // is_admin — xem internal/admin/motobrawl.go. Theo yêu cầu người dùng 2026-12-05.
 const ITEM_TYPES = ["bike", "char", "weapon", "gear", "supply", "upgrade", "paint", "suit", "dash"];
+
+// Nhãn tiếng Việt theo đúng tên tab/cột "Loại" trong Sheet nguồn (xem seed-data SQL) — dùng để
+// gom nhóm (section) vật phẩm trong Combobox chọn vật phẩm, theo yêu cầu người dùng 2026-12-06.
+const TYPE_LABELS: Record<string, string> = {
+  bike: "Xe", char: "Nhân vật", weapon: "Vũ khí", gear: "Phụ kiện", supply: "Vật phẩm tiêu hao",
+  upgrade: "Nâng cấp", paint: "Màu sơn xe", suit: "Màu áo nhân vật", dash: "Kiểu đồng hồ",
+};
 
 // Phân lớp vật phẩm theo loại hình sản phẩm để duyệt/lọc trong CMS — chỉ là cách gom nhóm
 // các `type` có sẵn ở tầng UI (không có cột "category" riêng trong DB). Theo yêu cầu người
@@ -570,6 +577,18 @@ function GiveItemModal({
       .catch((err) => setError(err instanceof ApiError ? err.message : "Không thể tải danh mục vật phẩm."));
   }, [appCode]);
 
+  const itemGroups: ComboboxGroup[] = useMemo(() => {
+    if (!catalog) return [];
+    return ITEM_TYPES
+      .map((t) => ({
+        label: TYPE_LABELS[t] ?? t,
+        options: catalog
+          .filter((ci) => ci.type === t)
+          .map((ci) => ({ value: ci.item_code, label: ci.name, sublabel: ci.item_code })),
+      }))
+      .filter((g) => g.options.length > 0);
+  }, [catalog]);
+
   const submit = async () => {
     const payloadItems = items
       .filter((it) => it.item_code.trim())
@@ -594,25 +613,27 @@ function GiveItemModal({
       </p>
       {items.map((it, idx) => (
         <div key={idx} className="mb-2 flex gap-2">
-          <Select
+          <Combobox
+            className="min-w-0 flex-1"
+            groups={itemGroups}
             value={it.item_code}
-            onChange={(e) => setItems(items.map((x, i) => (i === idx ? { ...x, item_code: e.target.value } : x)))}
-          >
-            <option value="">-- Chọn vật phẩm --</option>
-            {(catalog ?? []).map((ci) => (
-              <option key={ci.item_code} value={ci.item_code}>
-                {ci.name} — {ci.item_code}
-              </option>
-            ))}
-          </Select>
-          <Input
-            className="w-24"
-            type="number"
-            placeholder="qty"
-            value={it.qty}
-            onChange={(e) => setItems(items.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
+            onChange={(v) => setItems(items.map((x, i) => (i === idx ? { ...x, item_code: v } : x)))}
+            placeholder="Tìm vật phẩm theo tên hoặc mã..."
           />
-          <Button variant="secondary" onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={items.length <= 1}>
+          {/* Bọc trong div width cố định thay vì truyền className="w-24" thẳng vào Input: class
+              nền "w-full" có sẵn trong Input (ui.tsx) luôn thắng "w-24" do thứ tự utility width
+              trong CSS Tailwind đã build (không theo thứ tự xuất hiện trong className) — bọc 1
+              lớp div width cố định thì Input vẫn "w-full" nhưng là 100% CỦA div đó, không còn
+              2 class width cùng đè lên 1 phần tử nên hết xung đột. */}
+          <div className="w-24 shrink-0">
+            <Input
+              type="number"
+              placeholder="qty"
+              value={it.qty}
+              onChange={(e) => setItems(items.map((x, i) => (i === idx ? { ...x, qty: e.target.value } : x)))}
+            />
+          </div>
+          <Button variant="secondary" className="shrink-0" onClick={() => setItems(items.filter((_, i) => i !== idx))} disabled={items.length <= 1}>
             Xoá
           </Button>
         </div>
