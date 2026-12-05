@@ -154,6 +154,12 @@ INSERT INTO app_config (key, value) VALUES
 	('features',     '{"cheat": false, "forgot_password": false, "leaderboard": true}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
+-- Batch 2: thêm cờ tính năng mới (task/checkin/giải đấu/sự kiện/hộp thư) vào features đã có sẵn.
+-- Dùng UPDATE ... || (ghi đè/thêm key) thay vì INSERT vì key 'features' có thể đã tồn tại từ
+-- trước (ON CONFLICT DO NOTHING ở trên sẽ không chạm tới) — lệnh này chạy lại mỗi lần vẫn an toàn.
+UPDATE app_config SET value = value || '{"tasks": true, "tournaments": true, "events": true, "mailbox": true, "checkin": true}'::jsonb
+WHERE key = 'features';
+
 -- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
 -- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
 -- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH
@@ -187,3 +193,50 @@ SELECT u.id, i.type, i.item_code
 FROM users u, items i
 WHERE u.username_lower = 'admin' AND i.item_code IN ('m_moped', 'marine', 'fist', 'red')
 ON CONFLICT (user_id, slot) DO NOTHING;
+
+-- Đợt 2 (motobrawl_api_orders_batch2.md + phụ lục): gp/suit_stock vừa chuyển sang starter=true
+-- (xem routes.go) nên cấp bù 2 món này cho tài khoản admin game, giống REGISTER từ nay sẽ làm.
+INSERT INTO inventory (user_id, item_code, qty, level)
+SELECT u.id, i.item_code, 1, 0
+FROM users u, items i
+WHERE u.username_lower = 'admin' AND i.item_code IN ('gp', 'suit_stock')
+ON CONFLICT (user_id, item_code) DO NOTHING;
+
+INSERT INTO equipment (user_id, slot, item_code)
+SELECT u.id, i.type, i.item_code
+FROM users u, items i
+WHERE u.username_lower = 'admin' AND i.item_code IN ('gp', 'suit_stock')
+ON CONFLICT (user_id, slot) DO NOTHING;
+
+-- elephant luôn mở (đúng ví dụ trong Order Format #31 GET_MAP_PROGRESS); order đề xuất 1/2/20.
+UPDATE maps SET always_open = true, sort_order = 20 WHERE map_id = 'elephant';
+UPDATE maps SET sort_order = 1 WHERE map_id = 'hem';
+UPDATE maps SET sort_order = 2 WHERE map_id = 'dongque';
+
+-- checkin_rewards: mốc thưởng 7 ngày (Order Format #35/#36) — số liệu MẪU, chỉnh qua Data
+-- Browser (bảng checkin_rewards) khi đội game chốt số thật.
+INSERT INTO checkin_rewards (day, coins, items) VALUES
+	(1, 100,  '[]'::jsonb),
+	(2, 150,  '[]'::jsonb),
+	(3, 200,  '[]'::jsonb),
+	(4, 250,  '[]'::jsonb),
+	(5, 300,  '[]'::jsonb),
+	(6, 400,  '[]'::jsonb),
+	(7, 500,  '[{"item_code":"sayain","qty":1}]'::jsonb)
+ON CONFLICT (day) DO NOTHING;
+
+-- bonus_limits: mức trần mỗi lần/mỗi ngày cho SPEND_COINS (kind=spend) và CLAIM_BONUS
+-- (kind=earn) — Order Format #25/#26 yêu cầu "không có dòng cấu hình cho reason thì từ chối".
+-- Số liệu MẪU (fuel tối đa 500/lần theo đúng ví dụ trong Order Format #25); chỉnh qua Data
+-- Browser (bảng bonus_limits) khi đội game chốt số thật — không có API quản trị riêng cho bảng
+-- này (dùng chung cơ chế Data Browser sẵn có, mục 1.1 shared design philosophy).
+INSERT INTO bonus_limits (reason, kind, max_each, max_daily) VALUES
+	('fuel',        'spend', 500,  2000),
+	('rest',        'spend', 300,  1200),
+	('repair',      'spend', 400,  1600),
+	('entry_fee',   'spend', 1000, 5000),
+	('photo',       'earn',  300,  900),
+	('tour_stage',  'earn',  500,  1500),
+	('pickup',      'earn',  200,  800),
+	('consolation', 'earn',  150,  600)
+ON CONFLICT (reason) DO NOTHING;

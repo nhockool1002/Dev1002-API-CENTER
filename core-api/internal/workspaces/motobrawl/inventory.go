@@ -42,6 +42,41 @@ func init() {
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+		AppCode: appCode, EndpointCode: "GET_ITEM", HTTPMethod: "GET", RoutePath: "/inventory/item",
+		Description: "Chi tiết 1 vật phẩm trong kho đồ: số lượng, cấp, có đang dùng không, mua lúc nào, giá bán lại, nguồn gốc.",
+		AuthLevel:   "APP_SIGN_USER_JWT", RequireUserJWT: true,
+		RequestSchema: []workspaces.ParamSpec{
+			{Name: "item_code", In: "query", Type: "string", Required: true},
+		},
+		SuccessSample: map[string]interface{}{
+			"item_code": "m_sr", "type": "bike", "name": "Sport SR1000", "qty": 1, "level": 0, "equipped": true,
+			"sell_price": 25000000, "sellable": true, "acquired_at": "2026-12-05T07:00:00Z", "source": "admin",
+		},
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "MOTO_INV_NOT_OWNED", HTTPStatus: 404, Message: "Bạn không có vật phẩm này."},
+		},
+		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo xem chi tiết vật phẩm."}},
+		Handler:   handleGetItem,
+	})
+
+	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+		AppCode: appCode, EndpointCode: "DISCARD_ITEM", HTTPMethod: "POST", RoutePath: "/inventory/discard",
+		Description: "Bỏ hẳn 1 vật phẩm khỏi kho đồ mà không nhận xu — dùng cho món không bán được (quà sự kiện, vật phẩm tặng).",
+		AuthLevel:   "APP_SIGN_USER_JWT", RequireUserJWT: true,
+		RequestSchema: []workspaces.ParamSpec{
+			{Name: "item_code", In: "body", Type: "string", Required: true},
+			{Name: "qty", In: "body", Type: "number"},
+		},
+		SuccessSample: map[string]interface{}{"item": map[string]interface{}{"item_code": "snack", "type": "supply", "qty": 0, "level": 0}},
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "MOTO_INV_NOT_OWNED", HTTPStatus: 409, Message: "Bạn không có vật phẩm này."},
+			{Code: "MOTO_INV_CANNOT_DISCARD", HTTPStatus: 409, Message: "Không thể bỏ vật phẩm này."},
+		},
+		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-05", Note: "Khởi tạo bỏ vật phẩm."}},
+		Handler:   handleDiscardItem,
+	})
+
+	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
 		AppCode: appCode, EndpointCode: "USE_ITEM", HTTPMethod: "POST", RoutePath: "/inventory/use",
 		Description: "Trừ vật phẩm tiêu hao (type=supply) khi người chơi dùng trong cuộc đua. Nếu 1 dòng vượt số đang có thì từ chối cả yêu cầu.",
 		AuthLevel:   "APP_SIGN_USER_JWT", RequireUserJWT: true,
@@ -84,7 +119,7 @@ func handleGetInventory(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 	}
 
 	rows, err := tx.Query(c.Context(), `
-		SELECT i.item_code, it.type, i.qty, i.level FROM inventory i
+		SELECT i.item_code, it.type, i.qty, i.level, i.source FROM inventory i
 		JOIN items it ON it.item_code = i.item_code
 		WHERE i.user_id = $1 ORDER BY it.type, i.item_code`, userID)
 	if err != nil {
@@ -92,13 +127,13 @@ func handleGetInventory(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 	}
 	items := []map[string]interface{}{}
 	for rows.Next() {
-		var itemCode, itemType string
+		var itemCode, itemType, source string
 		var qty, level int
-		if err := rows.Scan(&itemCode, &itemType, &qty, &level); err != nil {
+		if err := rows.Scan(&itemCode, &itemType, &qty, &level, &source); err != nil {
 			rows.Close()
 			return nil, apperrors.ErrInternal
 		}
-		items = append(items, map[string]interface{}{"item_code": itemCode, "type": itemType, "qty": qty, "level": level})
+		items = append(items, map[string]interface{}{"item_code": itemCode, "type": itemType, "qty": qty, "level": level, "source": source})
 	}
 	rows.Close()
 
@@ -107,6 +142,82 @@ func handleGetInventory(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 		return nil, aerr
 	}
 	return map[string]interface{}{"coins": coins, "items": items, "equipped": equipped}, nil
+}
+
+func handleGetItem(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
+	userID := currentUserID(c)
+	itemCode := c.Query("item_code")
+
+	var itemType, name, source string
+	var qty, level int
+	var sellPrice int64
+	var sellable bool
+	var acquiredAt interface{}
+	row := tx.QueryRow(c.Context(), `
+		SELECT it.type, it.name, i.qty, i.level, it.sell_price, it.sellable, i.acquired_at, i.source
+		FROM inventory i JOIN items it ON it.item_code = i.item_code
+		WHERE i.user_id = $1 AND i.item_code = $2`, userID, itemCode)
+	if err := row.Scan(&itemType, &name, &qty, &level, &sellPrice, &sellable, &acquiredAt, &source); err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, apperrors.New(404, "MOTO_INV_NOT_OWNED", "Bạn không có vật phẩm này.")
+		}
+		return nil, apperrors.ErrInternal
+	}
+
+	var equipped bool
+	if err := tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM equipment WHERE user_id = $1 AND item_code = $2)`, userID, itemCode).Scan(&equipped); err != nil {
+		return nil, apperrors.ErrInternal
+	}
+
+	return map[string]interface{}{
+		"item_code": itemCode, "type": itemType, "name": name, "qty": qty, "level": level, "equipped": equipped,
+		"sell_price": sellPrice, "sellable": sellable, "acquired_at": acquiredAt, "source": source,
+	}, nil
+}
+
+func handleDiscardItem(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
+	userID := currentUserID(c)
+	itemCode := stringField(body, "item_code")
+	qty := intFieldDefault(body, "qty", 1)
+	if qty < 1 || qty > 99 {
+		return nil, apperrors.New(422, "VAL_INVALID_PARAMETERS", "qty phải trong khoảng 1-99.")
+	}
+
+	var itemType string
+	var starter bool
+	row := tx.QueryRow(c.Context(), `SELECT type, starter FROM items WHERE item_code = $1`, itemCode)
+	if err := row.Scan(&itemType, &starter); err != nil {
+		if err == pgx.ErrNoRows {
+			return nil, errItemNotFound
+		}
+		return nil, apperrors.ErrInternal
+	}
+	if starter {
+		return nil, apperrors.New(409, "MOTO_INV_CANNOT_DISCARD", "Không thể bỏ vật phẩm này.")
+	}
+
+	var equipped bool
+	if err := tx.QueryRow(c.Context(), `SELECT EXISTS(SELECT 1 FROM equipment WHERE user_id = $1 AND item_code = $2)`, userID, itemCode).Scan(&equipped); err != nil {
+		return nil, apperrors.ErrInternal
+	}
+	if equipped {
+		return nil, apperrors.New(409, "MOTO_INV_CANNOT_DISCARD", "Không thể bỏ vật phẩm này.")
+	}
+
+	var newQty, level int
+	updRow := tx.QueryRow(c.Context(), `
+		UPDATE inventory SET qty = qty - $1, updated_at = NOW() WHERE user_id = $2 AND item_code = $3 AND qty >= $1
+		RETURNING qty, level`, qty, userID, itemCode)
+	if err := updRow.Scan(&newQty, &level); err != nil {
+		return nil, apperrors.New(409, "MOTO_INV_NOT_OWNED", "Bạn không có vật phẩm này.")
+	}
+	if newQty == 0 {
+		if _, err := tx.Exec(c.Context(), `DELETE FROM inventory WHERE user_id = $1 AND item_code = $2 AND qty <= 0`, userID, itemCode); err != nil {
+			return nil, apperrors.ErrInternal
+		}
+	}
+
+	return map[string]interface{}{"item": map[string]interface{}{"item_code": itemCode, "type": itemType, "qty": newQty, "level": level}}, nil
 }
 
 func handleEquipItem(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {

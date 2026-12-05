@@ -241,7 +241,7 @@ func handleRegister(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *worksp
 
 	for _, s := range starters {
 		if _, err := tx.Exec(c.Context(),
-			`INSERT INTO inventory (user_id, item_code, qty, level) VALUES ($1,$2,1,0)
+			`INSERT INTO inventory (user_id, item_code, qty, level, source) VALUES ($1,$2,1,0,'starter')
 			 ON CONFLICT (user_id, item_code) DO NOTHING`, u.id, s.itemCode); err != nil {
 			return nil, apperrors.ErrInternal
 		}

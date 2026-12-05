@@ -152,6 +152,7 @@ func (h *Handlers) CreateMotobrawlItem(c *fiber.Ctx) error {
 		}
 		return response.Fail(c, apperrors.ErrInternal)
 	}
+	h.auditLog(c, claimsFrom(c).Email, "MOTO_CREATE_ITEM", "motobrawl", map[string]interface{}{"item_code": *p.ItemCode})
 	return response.Created(c, "Đã tạo vật phẩm.", fiber.Map{"item_code": *p.ItemCode})
 }
 
@@ -227,6 +228,7 @@ func (h *Handlers) UpdateMotobrawlItem(c *fiber.Ctx) error {
 	if tag.RowsAffected() == 0 {
 		return response.Fail(c, apperrors.ErrNotFound)
 	}
+	h.auditLog(c, claimsFrom(c).Email, "MOTO_UPDATE_ITEM", "motobrawl", map[string]interface{}{"item_code": itemCode})
 	return response.Success(c, "Đã cập nhật vật phẩm.", fiber.Map{"item_code": itemCode})
 }
 
@@ -246,6 +248,7 @@ func (h *Handlers) DeleteMotobrawlItem(c *fiber.Ctx) error {
 	if tag.RowsAffected() == 0 {
 		return response.Fail(c, apperrors.ErrNotFound)
 	}
+	h.auditLog(c, claimsFrom(c).Email, "MOTO_DELETE_ITEM", "motobrawl", map[string]interface{}{"item_code": itemCode})
 	return response.Success(c, "Đã xoá vật phẩm.", fiber.Map{"item_code": itemCode})
 }
 
@@ -264,21 +267,24 @@ func (h *Handlers) ListMotobrawlUsers(c *fiber.Ctx) error {
 		limit = 50
 	}
 	q := c.Query("q")
+	status := c.Query("status")
 
 	var total int64
 	if err := h.DB.Pool.QueryRow(c.Context(), `
-		SELECT COUNT(*) FROM app_motobrawl.users
-		WHERE $1 = '' OR username_lower ILIKE '%'||$1||'%' OR email_lower ILIKE '%'||$1||'%'`, q).Scan(&total); err != nil {
+		SELECT COUNT(*) FROM app_motobrawl.users u
+		WHERE ($1 = '' OR u.username_lower ILIKE '%'||$1||'%' OR u.email_lower ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%')
+		  AND ($2 = '' OR ($2 = 'locked' AND u.locked_at IS NOT NULL) OR ($2 = 'active' AND u.locked_at IS NULL))`, q, status).Scan(&total); err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
 
 	rows, err := h.DB.Pool.Query(c.Context(), `
 		SELECT u.id, COALESCE(u.username,''), COALESCE(u.email,''), COALESCE(u.display_name,''),
-		       u.is_admin, u.locked_at, u.created_at, COALESCE(w.coins, 0)
+		       u.is_admin, u.locked_at, u.created_at, u.last_login_at, COALESCE(w.coins, 0)
 		FROM app_motobrawl.users u
 		LEFT JOIN app_motobrawl.wallets w ON w.user_id = u.id
-		WHERE $1 = '' OR u.username_lower ILIKE '%'||$1||'%' OR u.email_lower ILIKE '%'||$1||'%'
-		ORDER BY u.created_at DESC LIMIT $2 OFFSET $3`, q, limit, (page-1)*limit)
+		WHERE ($1 = '' OR u.username_lower ILIKE '%'||$1||'%' OR u.email_lower ILIKE '%'||$1||'%' OR u.display_name ILIKE '%'||$1||'%')
+		  AND ($2 = '' OR ($2 = 'locked' AND u.locked_at IS NOT NULL) OR ($2 = 'active' AND u.locked_at IS NULL))
+		ORDER BY u.created_at DESC LIMIT $3 OFFSET $4`, q, status, limit, (page-1)*limit)
 	if err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
@@ -288,14 +294,19 @@ func (h *Handlers) ListMotobrawlUsers(c *fiber.Ctx) error {
 	for rows.Next() {
 		var id, username, email, displayName string
 		var isAdmin bool
-		var lockedAt, createdAt interface{}
+		var lockedAt, createdAt, lastLoginAt interface{}
 		var coins int64
-		if err := rows.Scan(&id, &username, &email, &displayName, &isAdmin, &lockedAt, &createdAt, &coins); err != nil {
+		if err := rows.Scan(&id, &username, &email, &displayName, &isAdmin, &lockedAt, &createdAt, &lastLoginAt, &coins); err != nil {
 			return response.Fail(c, apperrors.ErrInternal)
+		}
+		userStatus := "active"
+		if lockedAt != nil {
+			userStatus = "locked"
 		}
 		users = append(users, fiber.Map{
 			"id": id, "username": username, "email": email, "display_name": displayName,
-			"is_admin": isAdmin, "locked_at": lockedAt, "created_at": createdAt, "coins": coins,
+			"is_admin": isAdmin, "status": userStatus, "locked_at": lockedAt, "created_at": createdAt,
+			"last_login_at": lastLoginAt, "coins": coins,
 		})
 	}
 	return response.Success(c, "Danh sách người chơi Moto Brawl.", fiber.Map{
@@ -310,13 +321,17 @@ func (h *Handlers) AdjustMotobrawlUserCoins(c *fiber.Ctx) error {
 	}
 	userID := c.Params("user_id")
 	var body struct {
-		Delta int64 `json:"delta"`
+		Delta int64  `json:"delta"`
+		Note  string `json:"note"`
 	}
 	if err := c.BodyParser(&body); err != nil {
 		return response.Fail(c, apperrors.ErrInvalidJSON)
 	}
 	if body.Delta == 0 {
 		return response.Fail(c, apperrors.New(422, "VAL_INVALID_PARAMETERS", "delta phải khác 0."))
+	}
+	if len(body.Note) < 3 || len(body.Note) > 200 {
+		return response.Fail(c, apperrors.New(422, "VAL_INVALID_PARAMETERS", "note bắt buộc, 3-200 ký tự."))
 	}
 
 	tx, err := h.DB.Pool.Begin(c.Context())
@@ -344,7 +359,10 @@ func (h *Handlers) AdjustMotobrawlUserCoins(c *fiber.Ctx) error {
 	if err := tx.Commit(c.Context()); err != nil {
 		return response.Fail(c, apperrors.ErrInternal)
 	}
-	return response.Success(c, "Đã điều chỉnh xu.", fiber.Map{"coins": newCoins})
+	h.auditLog(c, claimsFrom(c).Email, "MOTO_ADJUST_COINS", "motobrawl", map[string]interface{}{
+		"user_id": userID, "delta": body.Delta, "note": body.Note,
+	})
+	return response.Success(c, "Đã điều chỉnh xu.", fiber.Map{"coins": newCoins, "delta": body.Delta})
 }
 
 // SetMotobrawlUserAdmin — bật/tắt quyền is_admin cho 1 người chơi (cheat:true + được gọi
@@ -367,5 +385,6 @@ func (h *Handlers) SetMotobrawlUserAdmin(c *fiber.Ctx) error {
 	if tag.RowsAffected() == 0 {
 		return response.Fail(c, apperrors.ErrNotFound)
 	}
+	h.auditLog(c, claimsFrom(c).Email, "MOTO_SET_USER_ADMIN", "motobrawl", map[string]interface{}{"user_id": userID, "is_admin": *body.IsAdmin})
 	return response.Success(c, "Đã cập nhật quyền.", fiber.Map{"user_id": userID, "is_admin": *body.IsAdmin})
 }

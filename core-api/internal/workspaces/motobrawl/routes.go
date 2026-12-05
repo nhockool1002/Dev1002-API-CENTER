@@ -197,6 +197,191 @@ func init() {
 			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		);
 	`)
+
+	// Đợt 2 (34 API, motobrawl_api_orders_batch2.md + phụ lục 00_PHU_LUC_DATABASE_VA_THAY_DOI.md,
+	// theo đúng yêu cầu người dùng 2026-12-05): tài khoản, ví/kho đồ mở rộng, hộp thư, tiến độ
+	// map/thống kê, nhiệm vụ, điểm danh, giải đấu, sự kiện. Nối tiếp 13 bảng của đợt 1 ở trên —
+	// giữ nguyên cú pháp PostgreSQL đề xuất trong phụ lục, chỉ đổi IF NOT EXISTS/DROP+ADD lại cho
+	// idempotent (migration này tự chạy lại ở MỌI lần khởi động server).
+	//
+	// "admin_audit" (API 45-55 ghi nhật ký quản trị) KHÔNG tạo bảng riêng per-app — tái dùng
+	// core.audit_logs sẵn có của toàn nền tảng (internal/admin/auth.go: auditLog), đúng tinh thần
+	// "tái dùng cơ chế chung" đã áp dụng cho locked_at ở đầu file này. ADMIN_SET_USER_STATUS cũng
+	// không cần endpoint riêng — đã có sẵn LockUser/UnlockUser dùng chung mọi app
+	// (internal/admin/data.go), chỉ cần nối nút trên CMS.
+	workspaces.RegisterMigration(appCode, `
+		ALTER TABLE users ADD COLUMN IF NOT EXISTS deleted_at TIMESTAMPTZ;
+		ALTER TABLE inventory ADD COLUMN IF NOT EXISTS source VARCHAR(12) NOT NULL DEFAULT 'buy';
+		ALTER TABLE coin_transactions ADD COLUMN IF NOT EXISTS ref VARCHAR(40);
+		ALTER TABLE coin_transactions DROP CONSTRAINT IF EXISTS coin_transactions_reason_check;
+		ALTER TABLE coin_transactions ADD CONSTRAINT coin_transactions_reason_check
+			CHECK (reason IN ('buy','sell','upgrade','race_reward','admin','spend','bonus','task','checkin','tournament','event','mail'));
+		ALTER TABLE maps ADD COLUMN IF NOT EXISTS sort_order INT NOT NULL DEFAULT 0;
+		ALTER TABLE maps ADD COLUMN IF NOT EXISTS always_open BOOLEAN NOT NULL DEFAULT false;
+		ALTER TABLE races ADD COLUMN IF NOT EXISTS tournament_id VARCHAR(24);
+		ALTER TABLE races ADD COLUMN IF NOT EXISTS stage INT;
+		ALTER TABLE races ADD COLUMN IF NOT EXISTS event_points INT NOT NULL DEFAULT 0;
+
+		-- Sửa lỗi "game phải tự mua 2 món giá 0 trước khi trang bị" nêu ở phụ lục mục 4
+		-- (GET_INVENTORY): gp (dash) và suit_stock (suit) đã có sẵn trong danh mục (giá 0) từ
+		-- đợt 1 nhưng chưa đánh dấu starter — REGISTER từ nay cấp sẵn cả 2 (chỉ áp dụng tài
+		-- khoản đăng ký MỚI; không hồi tố tài khoản cũ).
+		UPDATE items SET starter = true WHERE item_code IN ('gp', 'suit_stock') AND starter = false;
+
+		CREATE TABLE IF NOT EXISTS map_progress (
+			user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			map_id       VARCHAR(24) NOT NULL REFERENCES maps(map_id),
+			best_rank    INT,
+			best_time_ms INT,
+			stars        INT NOT NULL DEFAULT 0 CHECK (stars BETWEEN 0 AND 3),
+			races        INT NOT NULL DEFAULT 0,
+			unlocked     BOOLEAN NOT NULL DEFAULT false,
+			updated_at   TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (user_id, map_id)
+		);
+
+		CREATE TABLE IF NOT EXISTS user_stats (
+			user_id        UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			races          INT NOT NULL DEFAULT 0,
+			wins           INT NOT NULL DEFAULT 0,
+			top3           INT NOT NULL DEFAULT 0,
+			kos            INT NOT NULL DEFAULT 0,
+			distance_m     BIGINT NOT NULL DEFAULT 0,
+			wheelie_s      INT NOT NULL DEFAULT 0,
+			police_escapes INT NOT NULL DEFAULT 0,
+			crashes        INT NOT NULL DEFAULT 0,
+			nitro_uses     INT NOT NULL DEFAULT 0,
+			updated_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+
+		CREATE TABLE IF NOT EXISTS bonus_limits (
+			reason    VARCHAR(16) PRIMARY KEY,
+			kind      VARCHAR(8) NOT NULL CHECK (kind IN ('earn','spend')),
+			max_each  INT NOT NULL,
+			max_daily INT
+		);
+
+		CREATE TABLE IF NOT EXISTS bonus_usage (
+			user_id UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			reason  VARCHAR(16) NOT NULL REFERENCES bonus_limits(reason),
+			day     DATE NOT NULL,
+			amount  INT NOT NULL DEFAULT 0,
+			PRIMARY KEY (user_id, reason, day)
+		);
+
+		CREATE TABLE IF NOT EXISTS mails (
+			id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			batch_id   UUID,
+			user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			title      VARCHAR(80) NOT NULL,
+			body       VARCHAR(500),
+			coins      BIGINT NOT NULL DEFAULT 0 CHECK (coins >= 0),
+			items      JSONB NOT NULL DEFAULT '[]',
+			source     VARCHAR(12) NOT NULL DEFAULT 'admin',
+			claimed_at TIMESTAMPTZ,
+			expires_at TIMESTAMPTZ NOT NULL,
+			created_by VARCHAR(64),
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS idx_mails_user ON mails(user_id, claimed_at, expires_at);
+
+		CREATE TABLE IF NOT EXISTS tasks (
+			task_code  VARCHAR(40) PRIMARY KEY,
+			type       VARCHAR(12) NOT NULL CHECK (type IN ('daily','weekly','achievement')),
+			title      VARCHAR(80) NOT NULL,
+			metric     VARCHAR(20) NOT NULL,
+			target     INT NOT NULL CHECK (target >= 1),
+			map_id     VARCHAR(24) REFERENCES maps(map_id),
+			reward     JSONB NOT NULL,
+			active     BOOLEAN NOT NULL DEFAULT true,
+			sort_order INT NOT NULL DEFAULT 0,
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+
+		CREATE TABLE IF NOT EXISTS user_tasks (
+			user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			task_code  VARCHAR(40) NOT NULL REFERENCES tasks(task_code),
+			period     VARCHAR(10) NOT NULL,
+			progress   INT NOT NULL DEFAULT 0,
+			claimed_at TIMESTAMPTZ,
+			updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (user_id, task_code, period)
+		);
+
+		CREATE TABLE IF NOT EXISTS checkin_rewards (
+			day   INT PRIMARY KEY CHECK (day BETWEEN 1 AND 7),
+			coins INT NOT NULL DEFAULT 0,
+			items JSONB NOT NULL DEFAULT '[]'
+		);
+
+		CREATE TABLE IF NOT EXISTS checkins (
+			user_id  UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			streak   INT NOT NULL DEFAULT 0,
+			last_day DATE
+		);
+
+		CREATE TABLE IF NOT EXISTS tournaments (
+			tournament_id VARCHAR(24) PRIMARY KEY,
+			name          VARCHAR(80) NOT NULL,
+			starts_at     TIMESTAMPTZ NOT NULL,
+			ends_at       TIMESTAMPTZ NOT NULL,
+			entry_fee     INT NOT NULL DEFAULT 0 CHECK (entry_fee >= 0),
+			stages        JSONB NOT NULL,
+			rewards       JSONB NOT NULL,
+			allow_retry   BOOLEAN NOT NULL DEFAULT false,
+			active        BOOLEAN NOT NULL DEFAULT true,
+			finalized_at  TIMESTAMPTZ,
+			created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			CHECK (ends_at > starts_at)
+		);
+
+		CREATE TABLE IF NOT EXISTS tournament_entries (
+			tournament_id  VARCHAR(24) NOT NULL REFERENCES tournaments(tournament_id),
+			user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			points         INT NOT NULL DEFAULT 0,
+			total_time_ms  BIGINT NOT NULL DEFAULT 0,
+			stages_done    INT NOT NULL DEFAULT 0,
+			final_rank     INT,
+			reward_claimed BOOLEAN NOT NULL DEFAULT false,
+			joined_at      TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (tournament_id, user_id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_tournament_board ON tournament_entries(tournament_id, points DESC, total_time_ms);
+
+		CREATE TABLE IF NOT EXISTS tournament_results (
+			tournament_id VARCHAR(24) NOT NULL,
+			user_id       UUID NOT NULL,
+			stage         INT NOT NULL,
+			rank          INT NOT NULL,
+			time_ms       INT NOT NULL,
+			points        INT NOT NULL,
+			race_id       UUID REFERENCES races(id),
+			created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (tournament_id, user_id, stage),
+			FOREIGN KEY (tournament_id, user_id) REFERENCES tournament_entries(tournament_id, user_id) ON DELETE CASCADE
+		);
+
+		CREATE TABLE IF NOT EXISTS events (
+			event_id   VARCHAR(24) PRIMARY KEY,
+			name       VARCHAR(80) NOT NULL,
+			type       VARCHAR(12) NOT NULL CHECK (type IN ('multiplier','discount','points')),
+			starts_at  TIMESTAMPTZ NOT NULL,
+			ends_at    TIMESTAMPTZ NOT NULL,
+			banner     VARCHAR(120),
+			effects    JSONB NOT NULL DEFAULT '{}',
+			milestones JSONB NOT NULL DEFAULT '[]',
+			active     BOOLEAN NOT NULL DEFAULT true,
+			CHECK (ends_at > starts_at)
+		);
+
+		CREATE TABLE IF NOT EXISTS user_events (
+			event_id VARCHAR(24) NOT NULL REFERENCES events(event_id),
+			user_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			points   INT NOT NULL DEFAULT 0,
+			claimed  JSONB NOT NULL DEFAULT '[]',
+			PRIMARY KEY (event_id, user_id)
+		);
+	`)
 }
 
 // --- Helpers dùng chung giữa các file của package này ---

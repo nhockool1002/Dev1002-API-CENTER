@@ -90,6 +90,18 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	moto.Patch("/items/:item_code", dataWrite, h.UpdateMotobrawlItem)
 	moto.Delete("/items/:item_code", dataWrite, h.DeleteMotobrawlItem)
 	moto.Get("/users", h.ListMotobrawlUsers)
+	moto.Get("/users/detail", h.GetMotobrawlUserDetail)
 	moto.Post("/users/:user_id/coins", dataWrite, h.AdjustMotobrawlUserCoins)
 	moto.Patch("/users/:user_id/permissions", dataWrite, h.SetMotobrawlUserAdmin)
+	moto.Post("/users/give-item", dataWrite, h.GiveMotobrawlItem)
+	moto.Post("/users/take-item", dataWrite, h.TakeMotobrawlItem)
+
+	// Đợt 2 (45-55): nhiệm vụ, giải đấu, sự kiện, gửi thư — cùng quy tắc RBAC (xem/ghi) như trên.
+	moto.Get("/tasks", h.ListMotobrawlTasks)
+	moto.Put("/tasks", dataWrite, h.UpsertMotobrawlTask)
+	moto.Get("/tournaments", h.ListMotobrawlTournaments)
+	moto.Put("/tournaments", dataWrite, h.UpsertMotobrawlTournament)
+	moto.Get("/events", h.ListMotobrawlEvents)
+	moto.Put("/events", dataWrite, h.UpsertMotobrawlEvent)
+	moto.Post("/mail", dataWrite, h.SendMotobrawlMail)
 }

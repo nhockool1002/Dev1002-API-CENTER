@@ -215,9 +215,55 @@ export interface MotobrawlUser {
   email: string;
   display_name: string;
   is_admin: boolean;
+  status: "active" | "locked";
   locked_at: string | null;
   created_at: string;
+  last_login_at: string | null;
   coins: number;
+}
+
+export interface MotobrawlUserDetail {
+  user: { id: string; username: string; email: string; display_name: string; status: string };
+  coins: number;
+  items: { item_code: string; type: string; qty: number; level: number }[];
+  equipped: Record<string, string>;
+  stats: Record<string, number>;
+  transactions: { id: number; delta: number; balance_after: number; reason: string; ref: string | null; created_at: string }[];
+}
+
+export interface MotobrawlTask {
+  task_code: string;
+  type: string;
+  title: string;
+  metric: string;
+  target: number;
+  map_id: string | null;
+  reward: { coins: number; items: { item_code: string; qty: number }[] };
+  active: boolean;
+}
+
+export interface MotobrawlTournament {
+  tournament_id: string;
+  name: string;
+  starts_at: string;
+  ends_at: string;
+  entry_fee: number;
+  stages: { stage: number; map_id: string; laps: number }[];
+  rewards: { rank_from: number; rank_to: number; coins: number; items: { item_code: string; qty: number }[] }[];
+  allow_retry: boolean;
+  active: boolean;
+}
+
+export interface MotobrawlEvent {
+  event_id: string;
+  name: string;
+  type: string;
+  starts_at: string;
+  ends_at: string;
+  banner: string | null;
+  effects: { coin_multiplier?: number; shop_discount_pct?: number; featured_map?: string };
+  milestones: { points: number; coins: number; items: { item_code: string; qty: number }[] }[];
+  active: boolean;
 }
 
 export interface MotobrawlUsersResult {

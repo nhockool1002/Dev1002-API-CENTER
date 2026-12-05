@@ -138,6 +138,11 @@ func handleSubmitResult(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 
 	missionsJSON, _ := json.Marshal(missions)
 	coinsEarned := calcCoinsEarned(rank, racers, kos, len(missions))
+	multiplier, aerr := activeCoinMultiplier(c, tx)
+	if aerr != nil {
+		return nil, aerr
+	}
+	coinsEarned *= multiplier
 
 	var raceID string
 	row := tx.QueryRow(c.Context(), `
@@ -192,9 +197,31 @@ func handleSubmitResult(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 		return nil, apperrors.ErrInternal
 	}
 
+	// Đợt 2 (phụ lục mục 4 "Thay đổi cần có ở các API đợt 1"): mở map kế tiếp, cộng dồn thống kê,
+	// cập nhật tiến độ nhiệm vụ, cộng điểm sự kiện đang chạy (nếu có).
+	unlockedMap, aerr := applyMapProgress(c, tx, userID, mapID, rank, timeMs)
+	if aerr != nil {
+		return nil, aerr
+	}
+	snapshot, aerr := applyUserStatsFromRace(c, tx, userID, rank, kos)
+	if aerr != nil {
+		return nil, aerr
+	}
+	if _, aerr := updateTaskProgress(c, tx, userID, snapshot); aerr != nil {
+		return nil, aerr
+	}
+	_, eventPoints, aerr := applyRacePoints(c, tx, userID, rank, kos)
+	if aerr != nil {
+		return nil, aerr
+	}
+
+	var unlockedMapJSON interface{}
+	if unlockedMap != "" {
+		unlockedMapJSON = unlockedMap
+	}
 	return map[string]interface{}{
 		"race_id": raceID, "is_best": isBest, "best_time_ms": bestTimeMs, "position": position,
-		"coins_earned": coinsEarned, "coins": newCoins,
+		"coins_earned": coinsEarned, "coins": newCoins, "unlocked_map": unlockedMapJSON, "event_points": eventPoints,
 	}, nil
 }
 
@@ -216,9 +243,12 @@ func submitResultResponse(c *fiber.Ctx, tx pgx.Tx, userID, raceID, mapID string,
 	if err := tx.QueryRow(c.Context(), `SELECT coins FROM wallets WHERE user_id = $1`, userID).Scan(&coins); err != nil {
 		return nil, apperrors.ErrInternal
 	}
+	// Trả lại cùng request (Idempotency-Key trùng): unlocked_map/event_points không được lưu lại
+	// theo từng race, nên trả giá trị trung lập (null / 0) ở lần gọi lặp — client đã nhận giá trị
+	// thật ở lần gọi đầu tiên.
 	return map[string]interface{}{
 		"race_id": raceID, "is_best": isBest, "best_time_ms": bestTimeMs, "position": position,
-		"coins_earned": coinsEarned, "coins": coins,
+		"coins_earned": coinsEarned, "coins": coins, "unlocked_map": nil, "event_points": 0,
 	}, nil
 }
 
