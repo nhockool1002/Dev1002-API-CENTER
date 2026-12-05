@@ -149,6 +149,18 @@ INSERT INTO maps (map_id, name, default_laps, lap_length_m, min_lap_ms, active) 
 	('elephant', 'Núi Con Voi',   2, 2200, 55000, true)
 ON CONFLICT (map_id) DO NOTHING;
 
+-- Bản v88 (yêu cầu người dùng 2026-12-06): thêm 3 map mới. min_lap_ms (ngưỡng chống gian lận —
+-- tốc độ trung bình tối đa cho phép) tính theo cùng cách các map trên: ~130-140 km/h, trong đúng
+-- khoảng tốc độ của 3 map mẫu sẵn có (hem≈130, dongque≈135, elephant≈144 km/h) — KHÔNG có cột
+-- "độ khó" riêng trong bảng maps (xem routes.go), và calcCoinsEarned (races.go) không phụ thuộc
+-- map/độ khó/số vòng, chỉ phụ thuộc rank/racers/kos/missions — nên "độ khó" trong yêu cầu không
+-- cần (và không có chỗ) lưu riêng; không đụng tới công thức thưởng hiện tại theo đúng yêu cầu.
+INSERT INTO maps (map_id, name, default_laps, lap_length_m, min_lap_ms, active) VALUES
+	('nordic',    'Bắc Âu',         3, 12261, 340000, true),
+	('redcanyon', 'Hẻm Núi Đỏ',     3, 12816, 337000, true),
+	('neonring',  'Vành Đai Neon',  3, 9547,  251000, true)
+ON CONFLICT (map_id) DO NOTHING;
+
 INSERT INTO app_config (key, value) VALUES
 	('min_build',    '"v1"'::jsonb),
 	('latest_build', '"v1"'::jsonb),
@@ -214,6 +226,11 @@ ON CONFLICT (user_id, slot) DO NOTHING;
 UPDATE maps SET always_open = true, sort_order = 20 WHERE map_id = 'elephant';
 UPDATE maps SET sort_order = 1 WHERE map_id = 'hem';
 UPDATE maps SET sort_order = 2 WHERE map_id = 'dongque';
+
+-- 3 map bản v88 không yêu cầu mở khoá (giống elephant) — xem khối INSERT INTO maps phía trên.
+UPDATE maps SET always_open = true, sort_order = 21 WHERE map_id = 'nordic';
+UPDATE maps SET always_open = true, sort_order = 22 WHERE map_id = 'redcanyon';
+UPDATE maps SET always_open = true, sort_order = 23 WHERE map_id = 'neonring';
 
 -- checkin_rewards: mốc thưởng 7 ngày (Order Format #35/#36) — số liệu MẪU, chỉnh qua Data
 -- Browser (bảng checkin_rewards) khi đội game chốt số thật.
