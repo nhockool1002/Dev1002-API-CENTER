@@ -79,4 +79,17 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 
 	authed.Post("/apps/:app_code/users/:user_id/lock", mw.RequireAppScope(), dataWrite, h.LockUser)
 	authed.Post("/apps/:app_code/users/:user_id/unlock", mw.RequireAppScope(), dataWrite, h.UnlockUser)
+
+	// "Quản trị" (CMS) riêng cho app motobrawl (xem motobrawl.go) — CRUD vật phẩm, điều chỉnh
+	// xu, quản lý quyền is_admin. Chỉ có ý nghĩa với app_code=motobrawl (handler tự 404 với
+	// app khác); xem như Data Browser: mọi role được gán xem được, ghi/sửa/xoá giới hạn
+	// Super Admin & App Manager.
+	moto := authed.Group("/apps/:app_code/motobrawl", mw.RequireAppScope())
+	moto.Get("/items", h.ListMotobrawlItems)
+	moto.Post("/items", dataWrite, h.CreateMotobrawlItem)
+	moto.Patch("/items/:item_code", dataWrite, h.UpdateMotobrawlItem)
+	moto.Delete("/items/:item_code", dataWrite, h.DeleteMotobrawlItem)
+	moto.Get("/users", h.ListMotobrawlUsers)
+	moto.Post("/users/:user_id/coins", dataWrite, h.AdjustMotobrawlUserCoins)
+	moto.Patch("/users/:user_id/permissions", dataWrite, h.SetMotobrawlUserAdmin)
 }

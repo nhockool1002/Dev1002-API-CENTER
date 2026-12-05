@@ -153,3 +153,37 @@ INSERT INTO app_config (key, value) VALUES
 	('notice',       'null'::jsonb),
 	('features',     '{"cheat": false, "forgot_password": false, "leaderboard": true}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
+
+-- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
+-- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
+-- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH
+-- golang.org/x/crypto/bcrypt.GenerateFromPassword (cost=10) dùng ở handleRegister — không tự
+-- chế thuật toán khác; mật khẩu gốc KHÔNG lưu trong repo, chỉ người đã nhận trực tiếp mới biết.
+-- Idempotent: ON CONFLICT DO NOTHING (không ghi đè nếu tài khoản đã tồn tại, ví dụ sau khi đổi
+-- mật khẩu); UPDATE is_admin=true riêng để đảm bảo cờ này luôn đúng dù tài khoản được tạo
+-- trước đó bằng cách nào.
+-- users_username_lower_key là UNIQUE INDEX một phần (WHERE username_lower IS NOT NULL) —
+-- phải lặp lại đúng điều kiện WHERE trong ON CONFLICT để Postgres nhận diện đúng khoá này.
+INSERT INTO users (username, username_lower, email, email_lower, password_hash, display_name, is_admin)
+VALUES ('admin', 'admin', 'nhut.nguyenminh.it@gmail.com', 'nhut.nguyenminh.it@gmail.com',
+        '$2a$10$FSof2lxjt/MEdiC1n1e58.VaYxt.refazU3JfsQM8e6fuLT0shAYK', 'Admin', true)
+ON CONFLICT (username_lower) WHERE username_lower IS NOT NULL DO NOTHING;
+UPDATE users SET is_admin = true WHERE username_lower = 'admin';
+
+INSERT INTO wallets (user_id, coins)
+SELECT id, 0 FROM users WHERE username_lower = 'admin'
+ON CONFLICT (user_id) DO NOTHING;
+
+-- Cấp đúng 4 món khởi đầu như REGISTER thường cấp (xem handleRegister ở auth.go), để tài
+-- khoản admin không bị thiếu trang bị cơ bản khi vào game.
+INSERT INTO inventory (user_id, item_code, qty, level)
+SELECT u.id, i.item_code, 1, 0
+FROM users u, items i
+WHERE u.username_lower = 'admin' AND i.item_code IN ('m_moped', 'marine', 'fist', 'red')
+ON CONFLICT (user_id, item_code) DO NOTHING;
+
+INSERT INTO equipment (user_id, slot, item_code)
+SELECT u.id, i.type, i.item_code
+FROM users u, items i
+WHERE u.username_lower = 'admin' AND i.item_code IN ('m_moped', 'marine', 'fist', 'red')
+ON CONFLICT (user_id, slot) DO NOTHING;

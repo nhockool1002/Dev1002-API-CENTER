@@ -56,6 +56,10 @@ func init() {
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS display_name VARCHAR(24);
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_logins INT NOT NULL DEFAULT 0;
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMPTZ;
+		-- is_admin: cờ quyền quản trị duy nhất (theo yêu cầu chỉ cần 1 cấp quyền) — tài khoản
+		-- admin luôn nhận features.cheat=true (xem GET_CONFIG ở progress.go) và là tài khoản
+		-- duy nhất được gọi ADMIN_RESET_ALL_DATA (xem admin.go).
+		ALTER TABLE users ADD COLUMN IF NOT EXISTS is_admin BOOLEAN NOT NULL DEFAULT false;
 		CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_key ON users (username_lower) WHERE username_lower IS NOT NULL;
 		CREATE UNIQUE INDEX IF NOT EXISTS users_email_lower_key ON users (email_lower) WHERE email_lower IS NOT NULL;
 

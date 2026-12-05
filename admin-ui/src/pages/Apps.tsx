@@ -138,6 +138,11 @@ export default function Apps() {
                     <Link to={`/apps/${a.app_code}/data`} className="text-brand-600 hover:underline">
                       Dữ liệu
                     </Link>
+                    {a.app_code === "motobrawl" && (
+                      <Link to={`/apps/${a.app_code}/manage`} className="text-brand-600 hover:underline">
+                        Quản trị
+                      </Link>
+                    )}
                   </div>
                 </td>
               </tr>

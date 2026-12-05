@@ -135,5 +135,21 @@ func handleGetConfig(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *works
 		_ = json.Unmarshal(valueRaw, &value)
 		result[key] = value
 	}
+
+	// GET_CONFIG không bắt buộc đăng nhập (AuthLevel APP_SIGN), nhưng nếu client ĐÃ gửi kèm
+	// access_token hợp lệ (xem middleware/gateway.go Dispatch — giải mã "tuỳ chọn" khi không
+	// RequireUserJWT) và tài khoản đó is_admin=true, luôn ép features.cheat=true, đè lên giá
+	// trị chung trong app_config (yêu cầu: "tài khoản admin luôn trả về cheat: true").
+	if userID := currentUserID(c); userID != "" {
+		var isAdmin bool
+		if err := tx.QueryRow(c.Context(), `SELECT is_admin FROM users WHERE id = $1`, userID).Scan(&isAdmin); err == nil && isAdmin {
+			features, _ := result["features"].(map[string]interface{})
+			if features == nil {
+				features = map[string]interface{}{}
+			}
+			features["cheat"] = true
+			result["features"] = features
+		}
+	}
 	return result, nil
 }

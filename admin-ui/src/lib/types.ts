@@ -190,3 +190,39 @@ export interface DataRowDetail {
   pk_column: string;
   row: Record<string, unknown>;
 }
+
+// "Quản trị" (CMS) riêng cho app motobrawl — xem internal/admin/motobrawl.go.
+export interface MotobrawlItem {
+  item_code: string;
+  type: string;
+  name: string;
+  price: number;
+  level_prices: number[] | null;
+  sell_price: number;
+  stackable: boolean;
+  max_level: number;
+  stock: number | null;
+  sellable: boolean;
+  starter: boolean;
+  active: boolean;
+  sort_order: number;
+  meta: Record<string, unknown> | null;
+}
+
+export interface MotobrawlUser {
+  id: string;
+  username: string;
+  email: string;
+  display_name: string;
+  is_admin: boolean;
+  locked_at: string | null;
+  created_at: string;
+  coins: number;
+}
+
+export interface MotobrawlUsersResult {
+  users: MotobrawlUser[];
+  total: number;
+  page: number;
+  limit: number;
+}

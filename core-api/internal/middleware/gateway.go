@@ -225,6 +225,14 @@ func Dispatch(db *database.DB, store *workspaces.AppStore, registry *workspaces.
 				return response.Fail(c, uerr)
 			}
 			c.Locals("user_id", userID)
+		} else if c.Get(fiber.HeaderAuthorization) != "" {
+			// Endpoint không bắt buộc đăng nhập nhưng client VẪN gửi kèm Bearer token hợp lệ
+			// (VD: GET_CONFIG gọi sau khi đã đăng nhập) — thử giải mã, có thì gán user_id để
+			// Handler tự tuỳ chọn cá nhân hoá (VD: features.cheat cho tài khoản is_admin),
+			// không hợp lệ/không gửi thì bỏ qua, KHÔNG chặn request như khi RequireUserJWT=true.
+			if userID, uerr := verifyUserToken(c, meta.AppSecret); uerr == nil {
+				c.Locals("user_id", userID)
+			}
 		}
 
 		// raw_body: endpoint nhận file nhị phân thuần (Content-Type: application/octet-stream),
