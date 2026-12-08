@@ -182,6 +182,13 @@ ON CONFLICT (key) DO NOTHING;
 UPDATE app_config SET value = value || '{"tasks": true, "tournaments": true, "events": true, "mailbox": true, "checkin": true}'::jsonb
 WHERE key = 'features';
 
+-- Đợt 3 (#56-57): cấu hình sự kiện "Đăng nhập liên tục" — bật/tắt, số ngày mốc, số xu thưởng và
+-- nội dung thư đều chỉnh được qua Data Browser (bảng app_config, key='login_streak'), không có
+-- màn CMS riêng, cùng cơ chế với bonus_limits (mục 1.1 shared design philosophy).
+INSERT INTO app_config (key, value) VALUES
+	('login_streak', '{"enabled": true, "target_days": 7, "reward_coins": 200, "mail_title": "Quà đăng nhập 7 ngày", "mail_body": "Cảm ơn bạn đã vào game 7 ngày liên tục.", "mail_expire_days": 30}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
 -- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
 -- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
 -- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH
@@ -272,3 +279,20 @@ INSERT INTO bonus_limits (reason, kind, max_each, max_daily) VALUES
 	('pickup',      'earn',  200,  800),
 	('consolation', 'earn',  150,  600)
 ON CONFLICT (reason) DO NOTHING;
+
+-- Đợt 3 (motobrawl_api_orders_batch3.md #25-26): SPEND_COINS không còn đọc bonus_limits (mức xu
+-- cố định/khoảng xu theo reason viết trực tiếp trong code, xem spendRules ở wallet2.go) nên các
+-- dòng kind=spend phía trên không còn dùng tới; CLAIM_BONUS bỏ hẳn reason pickup/consolation
+-- (dời sang SUBMIT_RESULT) và đổi reason photo sang thưởng 1 lần/địa danh (photo_bonus_claims,
+-- không còn trần ngày). Xoá bonus_usage trước vì có FK NOT NULL tới bonus_limits(reason).
+DELETE FROM bonus_usage WHERE reason IN ('fuel', 'rest', 'repair', 'entry_fee', 'photo', 'pickup', 'consolation');
+DELETE FROM bonus_limits WHERE reason IN ('fuel', 'rest', 'repair', 'entry_fee', 'photo', 'pickup', 'consolation');
+
+-- tour_stage/cup_prize (CLAIM_BONUS đợt 3): max_daily giờ là SỐ LẦN tối đa mỗi ngày (không phải
+-- tổng xu) — mặc định tour_stage 30 lần/ngày, cup_prize 10 lần/ngày theo đúng Order Format #26
+-- mục 6; max_each không còn ý nghĩa (số xu mỗi lần do server tự tính, xem cupPrizeBase/rankPct ở
+-- wallet2.go) nên để 1 cho khớp bonus_usage.amount=1 mỗi lần gọi thành công.
+INSERT INTO bonus_limits (reason, kind, max_each, max_daily) VALUES
+	('tour_stage', 'earn', 1, 30),
+	('cup_prize',  'earn', 1, 10)
+ON CONFLICT (reason) DO UPDATE SET kind = EXCLUDED.kind, max_each = EXCLUDED.max_each, max_daily = EXCLUDED.max_daily;

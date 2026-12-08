@@ -387,6 +387,30 @@ func init() {
 			PRIMARY KEY (event_id, user_id)
 		);
 	`)
+
+	// Đợt 3 (motobrawl_api_orders_batch3.md, yêu cầu người dùng 2026-12-08): SPEND_COINS/
+	// CLAIM_BONUS được THAY HẲN (đổi mã lỗi + luật tính, không còn đọc bonus_limits kiểu "trần xu"
+	// nữa — xem wallet2.go) và thêm sự kiện "Đăng nhập liên tục 7 ngày" (TOUCH_LOGIN_STREAK/
+	// GET_LOGIN_STREAK). login_streaks cùng cấu trúc last_day DATE như bảng checkins sẵn có
+	// (checkin.go) để tái dùng đúng cách so sánh "hôm qua/hôm nay" (todayVN()). photo_bonus_claims
+	// là bảng MỚI: CLAIM_BONUS reason=photo chỉ thưởng 1 LẦN DUY NHẤT cho mỗi địa danh/tài khoản
+	// (không theo ngày như bonus_usage) nên cần khoá riêng theo (user_id, location).
+	workspaces.RegisterMigration(appCode, `
+		CREATE TABLE IF NOT EXISTS login_streaks (
+			user_id     UUID PRIMARY KEY REFERENCES users(id) ON DELETE CASCADE,
+			streak      INT NOT NULL DEFAULT 0,
+			last_day    DATE,
+			cycles_done INT NOT NULL DEFAULT 0,
+			updated_at  TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+
+		CREATE TABLE IF NOT EXISTS photo_bonus_claims (
+			user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			location   VARCHAR(60) NOT NULL,
+			claimed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			PRIMARY KEY (user_id, location)
+		);
+	`)
 }
 
 // --- Helpers dùng chung giữa các file của package này ---
