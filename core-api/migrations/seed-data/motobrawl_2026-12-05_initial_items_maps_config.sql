@@ -198,6 +198,77 @@ INSERT INTO app_config (key, value) VALUES
 	('telemetry', '{"enabled": true, "sample_rate": 1.0, "perf_sample_rate": 0.25, "flush_seconds": 30, "max_batch": 50, "disabled_events": ["screen_view"]}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
+-- Bản v0.0.1-beta-1 (mục 1): 50 map career hạng 6-10, đúng tên/hạng/số vòng mặc định/map trùm
+-- của order doc. "open = false" (mục 1 order doc) = KHÔNG always_open; đi theo đúng cơ chế mở
+-- khoá tuần tự sẵn có (sort_order, xem applyMapProgress ở mapprogress.go) nối dài từ map cuối
+-- cùng hiện có (neonring, sort_order=23) — không cần đổi code, chỉ cần sort_order liên tục.
+-- Map trùm (map_id kết thúc mỗi hạng, cột "Map trùm"="Có") không có cơ chế riêng ở backend
+-- (không có cột "boss"); chỉ là map cuối cùng mở ra của hạng đó qua đúng chuỗi tuần tự này.
+-- "Độ khó 5/5 cho tất cả" (order doc) KHÔNG có cột lưu riêng ở bảng maps (không ai yêu cầu trước
+-- đây) — đây là giá trị HIỂN THỊ client tự vẽ, không cần backend trả.
+-- lap_length_m/min_lap_ms: order doc KHÔNG cho khoảng cách/map thật (chỉ cho map_id/tên/hạng/số
+-- vòng) — dùng TẠM giá trị placeholder cùng cỡ 3 map v88 (nordic/redcanyon/neonring, ~12000m/lap)
+-- với ngưỡng chống gian lận NỚI hơn (144 km/h, min_lap_ms=300000) vì khoảng cách là giả định, nới
+-- tay để không chặn nhầm người chơi hợp lệ trên dữ liệu đoán — CẦN đội game gửi min_lap_ms thật
+-- theo từng map khi có (giống đúng việc đã treo với 3 map v88 trước đó).
+INSERT INTO maps (map_id, name, default_laps, lap_length_m, min_lap_ms, active, sort_order, always_open) VALUES
+	('h6_01',  'Ngõ Rắn Lượn',       4, 12000, 300000, true, 24, false),
+	('h6_02',  'Chợ Lớn',            5, 12000, 300000, true, 25, false),
+	('h6_03',  'Bến Bình Đông',      4, 12000, 300000, true, 26, false),
+	('h6_04',  'Cầu Chữ Y',          4, 12000, 300000, true, 27, false),
+	('h6_05',  'Phố Cổ',             4, 12000, 300000, true, 28, false),
+	('h6_06',  'Hàng Xanh',          4, 12000, 300000, true, 29, false),
+	('h6_07',  'Thủ Thiêm',          4, 12000, 300000, true, 30, false),
+	('h6_08',  'Bảy Hiền',           4, 12000, 300000, true, 31, false),
+	('h6_09',  'Lăng Cha Cả',        4, 12000, 300000, true, 32, false),
+	('h6_10',  'Ngã Sáu',            4, 12000, 300000, true, 33, false),
+	('h7_01',  'Đèo Bảo Lộc',        4, 12000, 300000, true, 34, false),
+	('h7_02',  'Đèo Prenn',          5, 12000, 300000, true, 35, false),
+	('h7_03',  'Dốc Tiên',           4, 12000, 300000, true, 36, false),
+	('h7_04',  'Hồ Tuyền Lâm',       4, 12000, 300000, true, 37, false),
+	('h7_05',  'Đồi Chè',            4, 12000, 300000, true, 38, false),
+	('h7_06',  'Suối Vàng',          4, 12000, 300000, true, 39, false),
+	('h7_07',  'Langbiang',          4, 12000, 300000, true, 40, false),
+	('h7_08',  'Đèo Ngoạn Mục',      4, 12000, 300000, true, 41, false),
+	('h7_09',  'Thung Lũng Sương',   4, 12000, 300000, true, 42, false),
+	('h7_10',  'Đỉnh Gió Hú',        4, 12000, 300000, true, 43, false),
+	('h8_01',  'Hòn Chồng',          4, 12000, 300000, true, 44, false),
+	('h8_02',  'Mũi Né',             4, 12000, 300000, true, 45, false),
+	('h8_03',  'Gành Đá Đĩa',        4, 12000, 300000, true, 46, false),
+	('h8_04',  'Vịnh Vĩnh Hy',       4, 12000, 300000, true, 47, false),
+	('h8_05',  'Đèo Cả',             4, 12000, 300000, true, 48, false),
+	('h8_06',  'Vũng Rô',            4, 12000, 300000, true, 49, false),
+	('h8_07',  'Đầm Ô Loan',         4, 12000, 300000, true, 50, false),
+	('h8_08',  'Bãi Xép',            4, 12000, 300000, true, 51, false),
+	('h8_09',  'Mũi Điện',           4, 12000, 300000, true, 52, false),
+	('h8_10',  'Đèo Hải Vân',        4, 12000, 300000, true, 53, false),
+	('h9_01',  'Trường Sơn',         5, 12000, 300000, true, 54, false),
+	('h9_02',  'A Lưới',             4, 12000, 300000, true, 55, false),
+	('h9_03',  'Khe Sanh',           4, 12000, 300000, true, 56, false),
+	('h9_04',  'Đèo Đá Đẽo',         4, 12000, 300000, true, 57, false),
+	('h9_05',  'Phong Nha',          4, 12000, 300000, true, 58, false),
+	('h9_06',  'Đèo Ngang',          4, 12000, 300000, true, 59, false),
+	('h9_07',  'Đường 20',           4, 12000, 300000, true, 60, false),
+	('h9_08',  'Cổng Trời',          4, 12000, 300000, true, 61, false),
+	('h9_09',  'Đồng Lộc',           4, 12000, 300000, true, 62, false),
+	('h9_10',  'Đèo Mụ Giạ',         4, 12000, 300000, true, 63, false),
+	('h10_01', 'Mã Pí Lèng',         4, 12000, 300000, true, 64, false),
+	('h10_02', 'Ô Quy Hồ',           4, 12000, 300000, true, 65, false),
+	('h10_03', 'Khau Phạ',           4, 12000, 300000, true, 66, false),
+	('h10_04', 'Pha Đin',            4, 12000, 300000, true, 67, false),
+	('h10_05', 'Dốc Thẩm Mã',        4, 12000, 300000, true, 68, false),
+	('h10_06', 'Chín Khoanh',        4, 12000, 300000, true, 69, false),
+	('h10_07', 'Đồng Văn',           4, 12000, 300000, true, 70, false),
+	('h10_08', 'Lũng Cú',            4, 12000, 300000, true, 71, false),
+	('h10_09', 'Tà Xùa',             4, 12000, 300000, true, 72, false),
+	('h10_10', 'Nóc Nhà Đông Dương', 4, 12000, 300000, true, 73, false)
+ON CONFLICT (map_id) DO NOTHING;
+
+-- Bản beta-1 (mục 3): nâng latest_build lên "v100" (build của bản v0.0.1-beta-1) — giữ nguyên
+-- định dạng "v<số>" sẵn có, không đổi min_build (order doc không yêu cầu đổi min_build, chỉ
+-- latest_build). Dùng UPDATE (không phải INSERT) vì key này đã tồn tại từ seed ban đầu.
+UPDATE app_config SET value = '"v100"'::jsonb, updated_at = NOW() WHERE key = 'latest_build';
+
 -- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
 -- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
 -- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH

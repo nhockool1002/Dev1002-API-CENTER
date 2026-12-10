@@ -4,6 +4,7 @@ package motobrawl
 
 import (
 	"encoding/json"
+	"math"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
@@ -11,6 +12,12 @@ import (
 	apperrors "dev1002-api-center/core-api/internal/errors"
 	"dev1002-api-center/core-api/internal/workspaces"
 )
+
+// practiceModeRewardFactor (beta-1, mục 2): chế độ Đua tự do đổi tên "Luyện tập", mọi mức thưởng
+// giảm còn 30%. HIỆN mọi lần gọi POST /races đều là Luyện tập (Giải đấu dùng SUBMIT_TOURNAMENT_RESULT
+// riêng ở tournaments.go, không qua đây; Phượt không gọi API này) nên áp dụng thẳng cho mọi race,
+// không cần trường "mode" phân biệt (order doc để ngỏ trường này cho tương lai, chưa yêu cầu nhận).
+const practiceModeRewardFactor = 0.3
 
 var errMapNotFound = apperrors.New(404, "MOTO_RACE_MAP_NOT_FOUND", "Map không tồn tại.")
 var errInvalidResult = apperrors.New(422, "MOTO_RACE_INVALID_RESULT", "Kết quả không hợp lệ.")
@@ -143,6 +150,7 @@ func handleSubmitResult(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 		return nil, aerr
 	}
 	coinsEarned *= multiplier
+	coinsEarned = int(math.Round(float64(coinsEarned) * practiceModeRewardFactor))
 
 	var raceID string
 	row := tx.QueryRow(c.Context(), `
