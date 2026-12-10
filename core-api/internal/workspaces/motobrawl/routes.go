@@ -411,6 +411,47 @@ func init() {
 			PRIMARY KEY (user_id, location)
 		);
 	`)
+
+	// Đợt 4 (motobrawl_api_orders_batch4.md, yêu cầu người dùng 2026-12-10): TRACK_EVENTS ghi
+	// telemetry do game tự gửi, CHỈ GHI — không đụng ví/kho đồ/bảng xếp hạng (xem telemetry.go).
+	// context (platform/device_class/...) được LẶP vào mỗi dòng sự kiện (không tách bảng session
+	// riêng) vì ADMIN_TELEMETRY_SUMMARY (telemetryadmin.go) cần lọc theo build/embed_host/
+	// device_class trực tiếp trên từng dòng mà không phải JOIN. user_id dùng ON DELETE SET NULL
+	// (không CASCADE) vì DELETE_ACCOUNT ở profile.go chỉ ẩn danh hoá — KHÔNG xoá cứng users —
+	// nên phải tự UPDATE telemetry_events.user_id = NULL ở đó (xem handleDeleteAccount); SET NULL
+	// vẫn cần cho ADMIN_RESET_ALL_DATA (admin.go), nơi users bị xoá cứng thật. Chỉ mục theo đúng
+	// mục 2 lưu ý backend của #58: (received_at), (name, received_at), (device_id, session_id),
+	// (user_id).
+	workspaces.RegisterMigration(appCode, `
+		CREATE TABLE IF NOT EXISTS telemetry_events (
+			id              BIGSERIAL PRIMARY KEY,
+			device_id       VARCHAR(40) NOT NULL,
+			session_id      VARCHAR(40) NOT NULL,
+			user_id         UUID REFERENCES users(id) ON DELETE SET NULL,
+			build           VARCHAR(12) NOT NULL,
+			client_event_id VARCHAR(40) NOT NULL,
+			name            VARCHAR(20) NOT NULL,
+			client_ts       TIMESTAMPTZ NOT NULL,
+			seq             INT NOT NULL,
+			props           JSONB NOT NULL DEFAULT '{}',
+			platform        VARCHAR(10) NOT NULL,
+			device_class    VARCHAR(10) NOT NULL,
+			os              VARCHAR(20),
+			browser         VARCHAR(20),
+			screen          VARCHAR(20),
+			gpu             VARCHAR(60),
+			lang            VARCHAR(5),
+			quality         VARCHAR(5),
+			embed_host      VARCHAR(60),
+			is_guest        BOOLEAN NOT NULL,
+			received_at     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+			UNIQUE (device_id, client_event_id)
+		);
+		CREATE INDEX IF NOT EXISTS idx_telemetry_events_received_at ON telemetry_events(received_at);
+		CREATE INDEX IF NOT EXISTS idx_telemetry_events_name_received ON telemetry_events(name, received_at);
+		CREATE INDEX IF NOT EXISTS idx_telemetry_events_device_session ON telemetry_events(device_id, session_id);
+		CREATE INDEX IF NOT EXISTS idx_telemetry_events_user ON telemetry_events(user_id);
+	`)
 }
 
 // --- Helpers dùng chung giữa các file của package này ---

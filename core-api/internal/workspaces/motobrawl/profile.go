@@ -141,6 +141,12 @@ func handleDeleteAccount(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *w
 	if _, err := tx.Exec(c.Context(), `UPDATE refresh_tokens SET revoked_at = NOW() WHERE user_id = $1 AND revoked_at IS NULL`, userID); err != nil {
 		return nil, apperrors.ErrInternal
 	}
+	// telemetry_events.user_id dùng ON DELETE SET NULL (xem routes.go) nhưng KHÔNG tự chạy ở đây
+	// vì hàm này ẩn danh hoá (không xoá cứng users) — tự null hoá theo đúng mục 2 của TRACK_EVENTS
+	// (#58 batch4): "Khi người chơi xoá tài khoản: xoá user_id khỏi các sự kiện của họ".
+	if _, err := tx.Exec(c.Context(), `UPDATE telemetry_events SET user_id = NULL WHERE user_id = $1`, userID); err != nil {
+		return nil, apperrors.ErrInternal
+	}
 
 	return map[string]interface{}{"deleted": true}, nil
 }

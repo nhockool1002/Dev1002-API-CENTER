@@ -189,6 +189,15 @@ INSERT INTO app_config (key, value) VALUES
 	('login_streak', '{"enabled": true, "target_days": 7, "reward_coins": 200, "mail_title": "Quà đăng nhập 7 ngày", "mail_body": "Cảm ơn bạn đã vào game 7 ngày liên tục.", "mail_expire_days": 30}'::jsonb)
 ON CONFLICT (key) DO NOTHING;
 
+-- Đợt 4 (#59): khối "telemetry" của GET_CONFIG — progress.go đọc TOÀN BỘ app_config theo kiểu
+-- generic (mỗi key thành 1 trường top-level của response) nên không cần đổi code, chỉ cần seed
+-- đúng 1 dòng này. Giá trị lấy ĐÚNG theo ví dụ của order doc (disabled_events: ["screen_view"] —
+-- tạm tắt vì nhiều sự kiện nhất/ít giá trị phân tích nhất). "ưu tiên 58+59 — game bắt đầu thu dữ
+-- liệu ngay" nên enabled=true thẳng từ đầu, không chờ bật tay qua Data Browser.
+INSERT INTO app_config (key, value) VALUES
+	('telemetry', '{"enabled": true, "sample_rate": 1.0, "perf_sample_rate": 0.25, "flush_seconds": 30, "max_batch": 50, "disabled_events": ["screen_view"]}'::jsonb)
+ON CONFLICT (key) DO NOTHING;
+
 -- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
 -- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
 -- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH
