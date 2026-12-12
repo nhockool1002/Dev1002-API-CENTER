@@ -3,6 +3,7 @@ import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { AuditLogRow, RequestLogRow } from "../lib/types";
 import { Button, Card, ErrorBanner, Input } from "../components/ui";
+import { TableSkeleton } from "../components/Skeleton";
 
 // SCR-07: Nhật ký & Tra cứu Lỗi — Request Logs (4xx/5xx) + Admin Audit Logs (chỉ đọc).
 export default function Logs() {
@@ -79,6 +80,9 @@ function RequestLogsPanel() {
       <ErrorBanner message={error} />
 
       <Card>
+        {loading && !rows ? (
+          <TableSkeleton rows={6} cols={8} />
+        ) : (
         <div className="overflow-x-auto">
         <table className="w-full min-w-[920px] text-xs">
           <thead>
@@ -125,6 +129,7 @@ function RequestLogsPanel() {
           </tbody>
         </table>
         </div>
+        )}
       </Card>
     </div>
   );
@@ -147,6 +152,9 @@ function AuditLogsPanel() {
     <div className="space-y-3">
       <ErrorBanner message={error} />
       <Card>
+        {rows === null ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : (
         <div className="overflow-x-auto">
         <table className="w-full min-w-[680px] text-xs">
           <thead>
@@ -178,6 +186,7 @@ function AuditLogsPanel() {
           </tbody>
         </table>
         </div>
+        )}
       </Card>
     </div>
   );

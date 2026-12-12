@@ -4,6 +4,8 @@ import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { DataRowDetail, DataRowsResult, DataTable } from "../lib/types";
 import { Button, Card, ErrorBanner, Input, Modal } from "../components/ui";
+import { CardSkeleton, TableSkeleton } from "../components/Skeleton";
+import { toastMessageFromApiError, useToast } from "../components/Toast";
 
 // Data Browser: truy cập trực tiếp dữ liệu trong schema riêng của app (phân tích/khảo
 // sát) và can thiệp dữ liệu vi phạm chính sách (xem/sửa/xoá từng dòng, khoá tài khoản
@@ -38,6 +40,9 @@ export default function DataBrowser() {
       <ErrorBanner message={error} />
 
       <Card>
+        {tables === null ? (
+          <TableSkeleton rows={6} cols={5} />
+        ) : (
         <div className="overflow-x-auto">
         <table className="w-full min-w-[680px] border-separate border-spacing-0 text-sm">
           <thead>
@@ -88,6 +93,7 @@ export default function DataBrowser() {
           </tbody>
         </table>
         </div>
+        )}
       </Card>
 
       {selected && (
@@ -114,6 +120,7 @@ function TableRowsPanel({
   onClose: () => void;
 }) {
   const { isReadOnly } = useAuth();
+  const toast = useToast();
   const [result, setResult] = useState<DataRowsResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -145,9 +152,10 @@ function TableRowsPanel({
     if (!window.confirm(`Xoá hẳn 1 dòng khỏi bảng "${table}" (pk=${pkValue})? Hành động này không thể hoàn tác.`)) return;
     try {
       await api.del(`/admin/apps/${appCode}/data/tables/${table}/rows/${pkValue}`);
+      toast.success("Đã xoá bản ghi.");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể xoá bản ghi.");
+      toast.error(toastMessageFromApiError(err, "Không thể xoá bản ghi."));
     }
   };
 
@@ -155,14 +163,16 @@ function TableRowsPanel({
     try {
       if (locked) {
         await api.post(`/admin/apps/${appCode}/users/${userID}/unlock`);
+        toast.success("Đã mở khoá tài khoản.");
       } else {
         const reason = window.prompt("Lý do khoá tài khoản này (bắt buộc, sẽ lưu vào nhật ký kiểm toán):");
         if (!reason) return;
         await api.post(`/admin/apps/${appCode}/users/${userID}/lock`, { reason });
+        toast.success("Đã khoá tài khoản.");
       }
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật trạng thái khoá tài khoản.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật trạng thái khoá tài khoản."));
     }
   };
 
@@ -177,7 +187,7 @@ function TableRowsPanel({
       </form>
 
       {!result ? (
-        <div className="text-sm text-slate-400">Đang tải...</div>
+        <TableSkeleton rows={6} cols={5} />
       ) : (
         <>
           <div className="max-h-[55vh] overflow-auto rounded-xl border border-border">
@@ -324,6 +334,7 @@ function RowDetailModal({
   onClose: () => void;
   onChanged: () => void;
 }) {
+  const toast = useToast();
   const [detail, setDetail] = useState<DataRowDetail | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [edits, setEdits] = useState<Record<string, string>>({});
@@ -342,10 +353,11 @@ function RowDetailModal({
     setSaving(column);
     try {
       await api.patch(`/admin/apps/${appCode}/data/tables/${table}/rows/${id}`, { column, value: edits[column] ?? "" });
+      toast.success(`Đã lưu cột "${column}".`);
       load();
       onChanged();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu thay đổi.");
+      toast.error(toastMessageFromApiError(err, "Không thể lưu thay đổi."));
     } finally {
       setSaving(null);
     }
@@ -355,7 +367,7 @@ function RowDetailModal({
     <Modal title={`Chi tiết bản ghi — ${table} (pk=${id})`} onClose={onClose} wide>
       <ErrorBanner message={error} />
       {!detail ? (
-        <div className="text-sm text-slate-400">Đang tải...</div>
+        <CardSkeleton lines={6} />
       ) : (
         <>
         <div className="divide-y divide-white/5 rounded-xl border border-border">

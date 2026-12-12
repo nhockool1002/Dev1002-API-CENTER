@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from "react";
 import { api, ApiError, triggerDownload } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Button, Card, ErrorBanner, Input, Modal } from "./ui";
+import { Skeleton, TableSkeleton } from "./Skeleton";
+import { toastMessageFromApiError, useToast } from "./Toast";
 
 interface StorageFile {
   key: string;
@@ -47,6 +49,7 @@ function previewKind(key: string): PreviewKind {
 // Hiển thị folder riêng của ứng dụng bên trong bucket R2 dùng chung (mỗi app một prefix).
 export default function StorageFilesPanel({ appCode }: { appCode: string }) {
   const { isReadOnly } = useAuth();
+  const toast = useToast();
   const [files, setFiles] = useState<StorageFile[] | null>(null);
   const [prefix, setPrefix] = useState("");
   const [totalSizeBytes, setTotalSizeBytes] = useState(0);
@@ -103,9 +106,10 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
     try {
       const key = `${prefix}${file.name}`;
       await api.uploadRaw(`/admin/apps/${appCode}/storage/files/content?key=${encodeURIComponent(key)}`, file);
+      toast.success(`Đã tải lên "${file.name}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể tải file lên.");
+      toast.error(toastMessageFromApiError(err, "Không thể tải file lên."));
     } finally {
       setUploading(false);
     }
@@ -116,10 +120,11 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
     setError(null);
     try {
       await api.del(`/admin/apps/${appCode}/storage/files/content?key=${encodeURIComponent(deleting.key)}`);
+      toast.success(`Đã xoá "${baseName(deleting.key)}".`);
       setDeleting(null);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể xoá file.");
+      toast.error(toastMessageFromApiError(err, "Không thể xoá file."));
     }
   };
 
@@ -170,6 +175,9 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
           <Input placeholder="Tìm theo tên file hoặc tiêu đề..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
       )}
+      {files === null ? (
+        <TableSkeleton rows={4} cols={4} />
+      ) : (
       <div className="overflow-x-auto">
       <table className="w-full min-w-[560px] text-xs">
         <thead>
@@ -220,6 +228,7 @@ export default function StorageFilesPanel({ appCode }: { appCode: string }) {
         </tbody>
       </table>
       </div>
+      )}
 
       {previewing && <FilePreviewModal appCode={appCode} file={previewing} onClose={() => setPreviewing(null)} />}
 
@@ -299,7 +308,7 @@ function FilePreviewModal({ appCode, file, onClose }: { appCode: string; file: S
   return (
     <Modal title={`Xem trước — ${baseName(file.key)}`} onClose={onClose} wide>
       <ErrorBanner message={error} />
-      {loading && <div className="mb-3 text-sm text-slate-400">Đang tải file...</div>}
+      {loading && <Skeleton className="mb-3 h-56 w-full" />}
 
       {kind === "image" && imageUrl && (
         <div className="flex justify-center rounded-xl border border-border bg-black/20 p-2">

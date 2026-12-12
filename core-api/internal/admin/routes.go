@@ -80,6 +80,21 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	authed.Post("/apps/:app_code/users/:user_id/lock", mw.RequireAppScope(), dataWrite, h.LockUser)
 	authed.Post("/apps/:app_code/users/:user_id/unlock", mw.RequireAppScope(), dataWrite, h.UnlockUser)
 
+	// Cấp phép & Quyền sử dụng (License/Entitlement) — CMS cross-app, hạ tầng platform mới
+	// trong core schema (xem internal/license). Xem như Data Browser: mọi role được gán app
+	// xem được; phát hành/thu hồi/gia hạn giới hạn Super Admin & App Manager.
+	lic := authed.Group("/apps/:app_code/license", mw.RequireAppScope())
+	lic.Get("/plans", h.ListLicensePlans)
+	lic.Post("/plans", dataWrite, h.CreateLicensePlan)
+	lic.Patch("/plans/:plan_id", dataWrite, h.SetLicensePlanActive)
+	lic.Get("/keys", h.ListLicenseKeys)
+	lic.Post("/keys/issue", dataWrite, h.IssueLicenseKeys)
+	lic.Post("/keys/:key_code/revoke", dataWrite, h.RevokeLicenseKey)
+	lic.Get("/subscriptions", h.ListLicenseSubscriptions)
+	lic.Post("/subscriptions", dataWrite, h.CreateLicenseSubscription)
+	lic.Post("/subscriptions/:subscription_id/extend", dataWrite, h.ExtendLicenseSubscription)
+	lic.Post("/subscriptions/:subscription_id/revoke", dataWrite, h.RevokeLicenseSubscription)
+
 	// "Quản trị" (CMS) riêng cho app motobrawl (xem motobrawl.go) — CRUD vật phẩm, điều chỉnh
 	// xu, quản lý quyền is_admin. Chỉ có ý nghĩa với app_code=motobrawl (handler tự 404 với
 	// app khác); xem như Data Browser: mọi role được gán xem được, ghi/sửa/xoá giới hạn

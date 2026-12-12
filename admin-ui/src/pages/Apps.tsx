@@ -4,10 +4,13 @@ import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { AppSummary, CreateAppResult } from "../lib/types";
 import { Button, Card, ErrorBanner, Field, Input, Modal, StatusBadge } from "../components/ui";
+import { TableSkeleton } from "../components/Skeleton";
+import { toastMessageFromApiError, useToast } from "../components/Toast";
 
 // SCR-03: Danh sách & Tạo App — quản lý Workspaces, khởi tạo PostgreSQL Schema độc lập.
 export default function Apps() {
   const { user, isReadOnly } = useAuth();
+  const toast = useToast();
   const [apps, setApps] = useState<AppSummary[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showCreate, setShowCreate] = useState(false);
@@ -38,9 +41,10 @@ export default function Apps() {
     try {
       await api.patch(`/admin/apps/${appCode}`, { app_name: name });
       setEditingCode(null);
+      toast.success("Đã cập nhật tên ứng dụng.");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật tên ứng dụng.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật tên ứng dụng."));
     } finally {
       setSaving(false);
     }
@@ -63,6 +67,9 @@ export default function Apps() {
       <ErrorBanner message={error} />
 
       <Card>
+        {apps === null ? (
+          <TableSkeleton rows={5} cols={7} />
+        ) : (
         <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
@@ -138,6 +145,9 @@ export default function Apps() {
                     <Link to={`/apps/${a.app_code}/data`} className="text-brand-600 hover:underline">
                       Dữ liệu
                     </Link>
+                    <Link to={`/apps/${a.app_code}/license`} className="text-brand-600 hover:underline">
+                      Giấy phép
+                    </Link>
                     {a.app_code === "motobrawl" && (
                       <Link to={`/apps/${a.app_code}/manage`} className="text-brand-600 hover:underline">
                         Quản trị
@@ -157,6 +167,7 @@ export default function Apps() {
           </tbody>
         </table>
         </div>
+        )}
       </Card>
 
       {showCreate && (
@@ -165,6 +176,7 @@ export default function Apps() {
           onCreated={(result) => {
             setShowCreate(false);
             setCreated(result);
+            toast.success(`Đã khởi tạo ứng dụng "${result.app_code}" thành công.`);
             load();
           }}
         />

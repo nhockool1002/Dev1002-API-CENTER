@@ -18,6 +18,7 @@ import (
 	"dev1002-api-center/core-api/internal/config"
 	"dev1002-api-center/core-api/internal/cryptoutil"
 	"dev1002-api-center/core-api/internal/database"
+	"dev1002-api-center/core-api/internal/license"
 	"dev1002-api-center/core-api/internal/middleware"
 	"dev1002-api-center/core-api/internal/response"
 	"dev1002-api-center/core-api/internal/storage"
@@ -74,7 +75,8 @@ func main() {
 	issuer := adminauth.NewIssuer(cfg.AdminJWTSecret)
 	storageStore := storage.NewStore(db, enc)
 	workspaces.SetStorageStore(storageStore)
-	adminHandlers := admin.New(db, rdb, store, issuer, enc, cfg, storageStore)
+	licenseStore := license.NewStore(db, rdb, enc, cfg.SecretEncryptionKey)
+	adminHandlers := admin.New(db, rdb, store, issuer, enc, cfg, storageStore, licenseStore)
 
 	app := fiber.New(fiber.Config{
 		AppName:               "dev1002-api-center",

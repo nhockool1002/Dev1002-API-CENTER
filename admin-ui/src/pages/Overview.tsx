@@ -16,6 +16,7 @@ import {
 import { api, ApiError } from "../lib/api";
 import type { OverviewData } from "../lib/types";
 import { Card, ErrorBanner, StatusBadge } from "../components/ui";
+import { Skeleton, StatCardSkeleton, TableSkeleton } from "../components/Skeleton";
 
 const CHART_COLORS = ["#22d3ee", "#f43f5e", "#a78bfa", "#fbbf24", "#34d399", "#60a5fa", "#f472b6", "#f97316"];
 
@@ -63,7 +64,35 @@ export default function Overview() {
   }, []);
 
   if (error) return <ErrorBanner message={error} />;
-  if (!data) return <div className="text-sm text-slate-400">Đang tải...</div>;
+  if (!data) {
+    return (
+      <div className="space-y-6">
+        <div>
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="mt-2 h-3.5 w-80" />
+        </div>
+        <div className="grid grid-cols-2 gap-4 md:grid-cols-4">
+          {Array.from({ length: 4 }).map((_, i) => (
+            <StatCardSkeleton key={i} />
+          ))}
+        </div>
+        <Card title="Request lỗi theo giờ (24h gần nhất)">
+          <Skeleton className="h-64 w-full" />
+        </Card>
+        <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
+          <Card title="Top mã lỗi (24h gần nhất)">
+            <Skeleton className="h-56 w-full" />
+          </Card>
+          <Card title="Request lỗi theo từng App (24h gần nhất)">
+            <Skeleton className="h-56 w-full" />
+          </Card>
+        </div>
+        <Card title="Dung lượng từng Schema (PostgreSQL)">
+          <TableSkeleton rows={5} cols={5} />
+        </Card>
+      </div>
+    );
+  }
 
   const { requests_24h, apps, redis_used_memory } = data;
   const schemas = data.schemas ?? [];

@@ -54,6 +54,50 @@ code, pre {
     32px 32px;
 }
 
+/* Toast: trượt vào từ trên + mờ dần ra khi đóng (Toast.tsx gắn .toast-exit trước khi
+   unmount để animation-out có thời gian chạy, thay vì biến mất đột ngột). */
+@keyframes toast-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px) scale(0.98);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+}
+@keyframes toast-out {
+  from {
+    opacity: 1;
+    transform: translateY(0) scale(1);
+  }
+  to {
+    opacity: 0;
+    transform: translateY(-4px) scale(0.98);
+  }
+}
+.toast-enter {
+  animation: toast-in 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+}
+.toast-exit {
+  animation: toast-out 0.16s ease-in forwards;
+}
+
+/* Skeleton loading: cùng kiểu khung bo tròn/viền với mọi Card/table trong app, chỉ khác
+   màu nền để tạo cảm giác "đang tải" thay vì trang trống trơn rồi bật nội dung đột ngột. */
+@keyframes skeleton-pulse {
+  0%, 100% {
+    opacity: 1;
+  }
+  50% {
+    opacity: 0.4;
+  }
+}
+.skeleton {
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
+  background-color: rgba(255, 255, 255, 0.08);
+}
+
 .glass {
   backdrop-filter: blur(20px);
   -webkit-backdrop-filter: blur(20px);

@@ -4,6 +4,8 @@ import { api, ApiError, triggerDownload } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { EndpointDetail, EndpointRow } from "../lib/types";
 import { Button, Card, ErrorBanner, Input, Modal } from "../components/ui";
+import { CardSkeleton, TableSkeleton } from "../components/Skeleton";
+import { toastMessageFromApiError, useToast } from "../components/Toast";
 import ExportModal from "../components/ExportModal";
 import StorageFilesPanel from "../components/StorageFilesPanel";
 
@@ -12,6 +14,7 @@ import StorageFilesPanel from "../components/StorageFilesPanel";
 export default function Endpoints() {
   const { appCode = "" } = useParams();
   const { isReadOnly } = useAuth();
+  const toast = useToast();
   const [rows, setRows] = useState<EndpointRow[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -30,9 +33,10 @@ export default function Endpoints() {
   const toggle = async (endpointCode: string, field: "is_enabled" | "maintenance", value: boolean) => {
     try {
       await api.patch(`/admin/apps/${appCode}/endpoints/${endpointCode}/toggle`, { [field]: value });
+      toast.success(field === "is_enabled" ? (value ? "Đã bật Endpoint." : "Đã tắt Endpoint.") : value ? "Đã bật bảo trì riêng." : "Đã tắt bảo trì riêng.");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật trạng thái.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật trạng thái."));
     }
   };
 
@@ -45,7 +49,7 @@ export default function Endpoints() {
       const { blob, filename } = await api.downloadGet(`/admin/apps/${appCode}/order-format`);
       triggerDownload(blob, filename);
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể tải Order Format.");
+      toast.error(toastMessageFromApiError(err, "Không thể tải Order Format."));
     }
   };
 
@@ -76,6 +80,9 @@ export default function Endpoints() {
         <div className="mb-3">
           <Input placeholder="Tìm kiếm API (Mã, Path)..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        {rows === null ? (
+          <TableSkeleton rows={6} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
         <table className="w-full min-w-[760px] text-sm">
           <thead>
@@ -153,6 +160,7 @@ export default function Endpoints() {
           </tbody>
         </table>
         </div>
+        )}
       </Card>
 
       <StorageFilesPanel appCode={appCode} />
@@ -182,7 +190,7 @@ function EndpointDetailModal({ appCode, endpointCode, onClose }: { appCode: stri
     <Modal title={`Chi tiết Endpoint ${endpointCode} (chỉ đọc — khai báo trong code)`} onClose={onClose} wide>
       <ErrorBanner message={error} />
       {!detail ? (
-        <div className="text-sm text-slate-400">Đang tải...</div>
+        <CardSkeleton lines={5} />
       ) : (
         <div className="space-y-3 text-sm">
           <div className="grid grid-cols-1 gap-4 sm:grid-cols-2">

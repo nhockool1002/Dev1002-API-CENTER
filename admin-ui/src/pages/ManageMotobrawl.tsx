@@ -7,6 +7,8 @@ import type {
   MotobrawlTask, MotobrawlTournament, MotobrawlEvent,
 } from "../lib/types";
 import { Button, Card, Combobox, ErrorBanner, Field, Input, Modal, Select, type ComboboxGroup } from "../components/ui";
+import { CardSkeleton, TableSkeleton } from "../components/Skeleton";
+import { toastMessageFromApiError, useToast } from "../components/Toast";
 
 function Textarea(props: React.TextareaHTMLAttributes<HTMLTextAreaElement>) {
   return (
@@ -167,6 +169,7 @@ export default function ManageMotobrawl() {
 }
 
 function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly: boolean; category: string }) {
+  const toast = useToast();
   const [items, setItems] = useState<MotobrawlItem[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [search, setSearch] = useState("");
@@ -216,9 +219,10 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
         await api.patch(`/admin/apps/${appCode}/motobrawl/items/${editing.item_code}`, payload);
       }
       setEditing(null);
+      toast.success(isNew ? `Đã thêm vật phẩm "${editing.item_code}".` : `Đã lưu vật phẩm "${editing.item_code}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu vật phẩm.");
+      toast.error(toastMessageFromApiError(err, "Không thể lưu vật phẩm."));
     }
   };
 
@@ -226,9 +230,10 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
     try {
       await api.del(`/admin/apps/${appCode}/motobrawl/items/${itemCode}`);
       setDeleting(null);
+      toast.success(`Đã xoá vật phẩm "${itemCode}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể xoá vật phẩm.");
+      toast.error(toastMessageFromApiError(err, "Không thể xoá vật phẩm."));
       setDeleting(null);
     }
   };
@@ -257,6 +262,9 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
         <div className="mb-3">
           <Input placeholder="Tìm theo mã hoặc tên..." value={search} onChange={(e) => setSearch(e.target.value)} />
         </div>
+        {items === null ? (
+          <TableSkeleton rows={6} cols={8} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -305,6 +313,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
             </tbody>
           </table>
         </div>
+        )}
       </Card>
 
       {editing && (
@@ -388,6 +397,7 @@ function ItemsPanel({ appCode, readOnly, category }: { appCode: string; readOnly
 }
 
 function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }) {
+  const toast = useToast();
   const [result, setResult] = useState<MotobrawlUsersResult | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [q, setQ] = useState("");
@@ -412,9 +422,10 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
   const toggleAdmin = async (u: MotobrawlUser) => {
     try {
       await api.patch(`/admin/apps/${appCode}/motobrawl/users/${u.id}/permissions`, { is_admin: !u.is_admin });
+      toast.success(u.is_admin ? `Đã bỏ quyền admin của "${u.username}".` : `Đã cấp quyền admin cho "${u.username}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật quyền.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật quyền."));
     }
   };
 
@@ -427,9 +438,10 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
       setAdjusting(null);
       setDelta("0");
       setAdjustNote("");
+      toast.success(`Đã điều chỉnh ${d > 0 ? "+" : ""}${d.toLocaleString()} xu cho "${adjusting.username}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể điều chỉnh xu.");
+      toast.error(toastMessageFromApiError(err, "Không thể điều chỉnh xu."));
     }
   };
 
@@ -438,15 +450,17 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
     try {
       if (locking.status === "locked") {
         await api.post(`/admin/apps/${appCode}/users/${locking.id}/unlock`);
+        toast.success(`Đã mở khoá tài khoản "${locking.username}".`);
       } else {
         if (lockReason.trim().length < 3) return;
         await api.post(`/admin/apps/${appCode}/users/${locking.id}/lock`, { reason: lockReason.trim() });
+        toast.success(`Đã khoá tài khoản "${locking.username}".`);
       }
       setLocking(null);
       setLockReason("");
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật trạng thái khoá.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật trạng thái khoá."));
     }
   };
 
@@ -464,6 +478,9 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
             <option value="locked">Đã khoá</option>
           </Select>
         </div>
+        {result === null ? (
+          <TableSkeleton rows={6} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[820px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -512,6 +529,7 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
             </tbody>
           </table>
         </div>
+        )}
         {result && <p className="mt-2 text-xs text-slate-500">Tổng {result.total} người chơi.</p>}
       </Card>
 
@@ -563,6 +581,7 @@ function UsersPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
 function GiveItemModal({
   appCode, user, onClose, onDone, setError,
 }: { appCode: string; user: MotobrawlUser; onClose: () => void; onDone: () => void; setError: (m: string | null) => void }) {
+  const toast = useToast();
   const [catalog, setCatalog] = useState<MotobrawlItem[] | null>(null);
   const [items, setItems] = useState<{ item_code: string; qty: string }[]>([{ item_code: "", qty: "1" }]);
   const [coins, setCoins] = useState("0");
@@ -600,6 +619,7 @@ function GiveItemModal({
         body: body.trim() || undefined, note: note.trim(),
       });
       onClose();
+      toast.success(`Đã tặng vật phẩm cho "${user.username}".`);
       onDone();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không thể tặng vật phẩm.");
@@ -666,6 +686,7 @@ function GiveItemModal({
 function UserDetailModal({
   appCode, user, readOnly, onClose, onChanged, setError,
 }: { appCode: string; user: MotobrawlUser; readOnly: boolean; onClose: () => void; onChanged: () => void; setError: (m: string | null) => void }) {
+  const toast = useToast();
   const [detail, setDetail] = useState<MotobrawlUserDetail | null>(null);
   const [taking, setTaking] = useState<{ item_code: string; max: number } | null>(null);
   const [takeQty, setTakeQty] = useState("");
@@ -687,6 +708,7 @@ function UserDetailModal({
       });
       setTaking(null);
       setTakeNote("");
+      toast.success("Đã thu hồi vật phẩm.");
       load();
       onChanged();
     } catch (err) {
@@ -697,7 +719,7 @@ function UserDetailModal({
   return (
     <Modal title={`Hồ sơ: ${user.username}`} onClose={onClose} wide>
       {!detail ? (
-        <p className="text-sm text-slate-500">Đang tải...</p>
+        <CardSkeleton lines={6} />
       ) : (
         <div className="space-y-4 text-sm">
           <div className="flex gap-6 text-slate-300">
@@ -812,6 +834,7 @@ function taskToForm(t: MotobrawlTask): TaskForm {
 }
 
 function TasksPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }) {
+  const toast = useToast();
   const [tasks, setTasks] = useState<MotobrawlTask[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<TaskForm | null>(null);
@@ -841,9 +864,10 @@ function TasksPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
         reward: { coins: Number(editing.reward_coins) || 0, items }, active: editing.active,
       });
       setEditing(null);
+      toast.success(`Đã lưu nhiệm vụ "${editing.task_code}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu nhiệm vụ.");
+      toast.error(toastMessageFromApiError(err, "Không thể lưu nhiệm vụ."));
     }
   };
 
@@ -857,6 +881,9 @@ function TasksPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
           )
         }
       >
+        {tasks === null ? (
+          <TableSkeleton rows={5} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -890,6 +917,7 @@ function TasksPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean 
             </tbody>
           </table>
         </div>
+        )}
       </Card>
 
       {editing && (
@@ -972,6 +1000,7 @@ function tournamentToForm(t: MotobrawlTournament): TournamentForm {
 }
 
 function TournamentsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }) {
+  const toast = useToast();
   const [tournaments, setTournaments] = useState<MotobrawlTournament[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<TournamentForm | null>(null);
@@ -1002,9 +1031,10 @@ function TournamentsPanel({ appCode, readOnly }: { appCode: string; readOnly: bo
         entry_fee: Number(editing.entry_fee) || 0, stages, rewards, allow_retry: editing.allow_retry, active: editing.active,
       });
       setEditing(null);
+      toast.success(`Đã lưu giải đấu "${editing.name}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu giải đấu.");
+      toast.error(toastMessageFromApiError(err, "Không thể lưu giải đấu."));
     }
   };
 
@@ -1018,6 +1048,9 @@ function TournamentsPanel({ appCode, readOnly }: { appCode: string; readOnly: bo
           )
         }
       >
+        {tournaments === null ? (
+          <TableSkeleton rows={4} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -1051,6 +1084,7 @@ function TournamentsPanel({ appCode, readOnly }: { appCode: string; readOnly: bo
             </tbody>
           </table>
         </div>
+        )}
       </Card>
 
       {editing && (
@@ -1116,6 +1150,7 @@ function eventToForm(e: MotobrawlEvent): EventForm {
 }
 
 function EventsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }) {
+  const toast = useToast();
   const [events, setEvents] = useState<MotobrawlEvent[] | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [editing, setEditing] = useState<EventForm | null>(null);
@@ -1151,9 +1186,10 @@ function EventsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean
         milestones, active: editing.active,
       });
       setEditing(null);
+      toast.success(`Đã lưu sự kiện "${editing.name}".`);
       load();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể lưu sự kiện.");
+      toast.error(toastMessageFromApiError(err, "Không thể lưu sự kiện."));
     }
   };
 
@@ -1167,6 +1203,9 @@ function EventsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean
           )
         }
       >
+        {events === null ? (
+          <TableSkeleton rows={4} cols={6} />
+        ) : (
         <div className="overflow-x-auto">
           <table className="w-full min-w-[720px] border-separate border-spacing-0 text-sm">
             <thead>
@@ -1200,6 +1239,7 @@ function EventsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean
             </tbody>
           </table>
         </div>
+        )}
       </Card>
 
       {editing && (
@@ -1252,6 +1292,7 @@ function EventsPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean
 }
 
 function MailPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }) {
+  const toast = useToast();
   const [to, setTo] = useState("all");
   const [title, setTitle] = useState("");
   const [body, setBody] = useState("");
@@ -1275,6 +1316,7 @@ function MailPanel({ appCode, readOnly }: { appCode: string; readOnly: boolean }
       });
       setResult(r);
       setConfirming(false);
+      toast.success(`Đã gửi thư cho ${r.recipients} người chơi.`);
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không thể gửi thư.");
       setConfirming(false);

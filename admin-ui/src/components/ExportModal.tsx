@@ -2,6 +2,7 @@ import { useState } from "react";
 import { api, ApiError, triggerDownload } from "../lib/api";
 import type { CredentialsMode, ExportFormat } from "../lib/types";
 import { Button, ErrorBanner, Field, Input, Modal, Select } from "./ui";
+import { useToast } from "./Toast";
 
 // Hộp thoại Tùy chọn Xuất Tài liệu (mục 3.1 tài liệu UI/UX) — "Export API Documents".
 export default function ExportModal({
@@ -19,6 +20,7 @@ export default function ExportModal({
   const [otp, setOtp] = useState("");
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const isWorkspace = !endpointCode;
   const path = isWorkspace ? `/admin/apps/${appCode}/export` : `/admin/apps/${appCode}/endpoints/${endpointCode}/export`;
@@ -30,6 +32,7 @@ export default function ExportModal({
     try {
       const { blob, filename } = await api.download(path, { format, credentials, password, otp });
       triggerDownload(blob, filename);
+      toast.success(`Đã xuất "${filename}".`);
       onClose();
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không thể xuất tài liệu.");

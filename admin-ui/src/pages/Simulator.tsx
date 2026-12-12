@@ -2,6 +2,7 @@ import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import type { AppSummary, SimulateResult } from "../lib/types";
 import { Button, Card, CodeBlock, ErrorBanner, Field, Input, Select } from "../components/ui";
+import { CardSkeleton } from "../components/Skeleton";
 
 // SCR-06: Signature Simulator & API Tester — Input Builder, Signature Debugger,
 // Live Response (gọi thẳng Gateway nội bộ).
@@ -129,7 +130,9 @@ export default function Simulator() {
         </Card>
 
         <Card title="Signature Debugger">
-          {result ? (
+          {loading ? (
+            <CardSkeleton lines={4} />
+          ) : result ? (
             <div className="space-y-3 text-xs">
               <div>
                 <div className="mb-1 font-medium text-slate-300">1. SHA-256 của Body</div>
@@ -154,7 +157,9 @@ export default function Simulator() {
         </Card>
 
         <Card title="Live Response">
-          {result?.live_response ? (
+          {loading ? (
+            <CardSkeleton lines={3} />
+          ) : result?.live_response ? (
             <div className="space-y-2 text-xs">
               <div>
                 HTTP Status: <span className="font-mono font-semibold">{result.live_response.http_status}</span>

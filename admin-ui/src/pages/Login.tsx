@@ -3,11 +3,13 @@ import { useNavigate } from "react-router-dom";
 import { ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import { Button, ErrorBanner, Input } from "../components/ui";
+import { useToast } from "../components/Toast";
 
 // SCR-01: Đăng nhập & Xác thực 2FA — Email + Mật khẩu + mã OTP 6 số (Google Authenticator).
 export default function Login() {
   const { login } = useAuth();
   const navigate = useNavigate();
+  const toast = useToast();
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
   const [otp, setOtp] = useState("");
@@ -20,6 +22,7 @@ export default function Login() {
     setError(null);
     try {
       await login(email, password, otp);
+      toast.success("Đăng nhập thành công.");
       navigate("/overview", { replace: true });
     } catch (err) {
       if (err instanceof ApiError) {

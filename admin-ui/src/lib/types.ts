@@ -273,3 +273,66 @@ export interface MotobrawlUsersResult {
   page: number;
   limit: number;
 }
+
+// Cấp phép & Quyền sử dụng (License/Entitlement) — CMS cross-app (internal/admin/license.go).
+export type LicensePlanType = "one_time_key" | "subscription";
+
+export interface LicensePlan {
+  id: string;
+  app_code: string;
+  plan_code: string;
+  name: string;
+  type: LicensePlanType;
+  max_devices: number;
+  duration_days: number | null;
+  feature_flags: Record<string, unknown>;
+  is_active: boolean;
+  created_at: string;
+}
+
+export type LicenseKeyStatus = "unused" | "active" | "revoked" | "expired";
+
+export interface LicenseKey {
+  id: string;
+  plan_id: string;
+  app_code: string;
+  key_code: string;
+  status: LicenseKeyStatus;
+  max_activations: number;
+  active_activations: number;
+  issued_to_user_id: string | null;
+  created_at: string;
+  activated_at: string | null;
+  expires_at: string | null;
+  revoked_at: string | null;
+  revoked_reason: string | null;
+}
+
+export interface LicenseKeysResult {
+  keys: LicenseKey[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export type LicenseSubscriptionStatus = "active" | "expired" | "cancelled";
+
+export interface LicenseSubscription {
+  id: string;
+  app_code: string;
+  user_id: string;
+  plan_id: string;
+  status: LicenseSubscriptionStatus;
+  started_at: string;
+  expires_at: string | null;
+  auto_renew: boolean;
+  source: string;
+  created_at: string;
+}
+
+export interface LicenseSubscriptionsResult {
+  subscriptions: LicenseSubscription[];
+  total: number;
+  page: number;
+  limit: number;
+}

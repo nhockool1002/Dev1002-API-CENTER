@@ -1,6 +1,8 @@
 import { useEffect, useState } from "react";
 import { api, ApiError } from "../lib/api";
 import { Button, Card, ErrorBanner, Field, Input } from "../components/ui";
+import { CardSkeleton, Skeleton } from "../components/Skeleton";
+import { useToast } from "../components/Toast";
 
 interface StorageSettings {
   configured: boolean;
@@ -30,7 +32,18 @@ export default function Storage() {
   useEffect(load, []);
 
   if (!settings) {
-    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-400">Đang tải...</div>;
+    if (error) return <ErrorBanner message={error} />;
+    return (
+      <div className="space-y-4">
+        <div>
+          <Skeleton className="h-5 w-56" />
+          <Skeleton className="mt-2 h-3.5 w-96" />
+        </div>
+        <Card title="Kết nối Bucket R2">
+          <CardSkeleton lines={4} />
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -83,9 +96,9 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
   const [bucket, setBucket] = useState(initial.bucket ?? "dev1002-api-center");
   const [publicBaseUrl, setPublicBaseUrl] = useState(initial.public_base_url ?? "");
   const [error, setError] = useState<string | null>(null);
-  const [success, setSuccess] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const [testing, setTesting] = useState(false);
+  const toast = useToast();
 
   const currentPayload = () => ({
     account_id: accountId,
@@ -99,11 +112,10 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
     e.preventDefault();
     setSaving(true);
     setError(null);
-    setSuccess(null);
     try {
       await api.put("/admin/storage/settings", currentPayload());
       setSecretAccessKey("");
-      setSuccess("Đã lưu cấu hình lưu trữ.");
+      toast.success("Đã lưu cấu hình lưu trữ.");
       onSaved();
     } catch (err) {
       setError(err instanceof ApiError ? err.fieldErrors.map((f) => f.reason).join(" — ") || err.message : "Không thể lưu cấu hình.");
@@ -115,10 +127,9 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
   const testConnection = async () => {
     setTesting(true);
     setError(null);
-    setSuccess(null);
     try {
       await api.post("/admin/storage/test", currentPayload());
-      setSuccess("Kết nối R2 thành công — bucket truy cập được với khóa đã nhập.");
+      toast.success("Kết nối R2 thành công — bucket truy cập được với khóa đã nhập.");
     } catch (err) {
       setError(err instanceof ApiError ? err.message : "Không thể kiểm tra kết nối.");
     } finally {
@@ -129,7 +140,6 @@ function StorageForm({ initial, onSaved }: { initial: StorageSettings; onSaved: 
   return (
     <form onSubmit={save}>
       <ErrorBanner message={error} />
-      {success && <div className="mb-4 rounded-xl border border-emerald-500/30 bg-emerald-500/10 px-3 py-2 text-sm text-emerald-400">{success}</div>}
 
       <Field label="Cloudflare Account ID">
         <Input required value={accountId} onChange={(e) => setAccountId(e.target.value)} placeholder="a1b2c3d4e5f6..." />

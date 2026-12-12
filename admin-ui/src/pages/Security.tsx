@@ -4,12 +4,15 @@ import { api, ApiError } from "../lib/api";
 import { useAuth } from "../lib/auth";
 import type { SecurityInfo } from "../lib/types";
 import { Button, Card, ErrorBanner, Field, Input, Modal, Select, StatusBadge } from "../components/ui";
+import { CardSkeleton } from "../components/Skeleton";
+import { toastMessageFromApiError, useToast } from "../components/Toast";
 
 // SCR-05: Bảo mật & Chữ ký App — xem/sao chép X-App-ID, xoay vòng X-App-Secret
 // (Zero-Downtime Secret Rotation), cấu hình Rate Limit & trạng thái ứng dụng.
 export default function Security() {
   const { appCode = "" } = useParams();
   const { user } = useAuth();
+  const toast = useToast();
   const [info, setInfo] = useState<SecurityInfo | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showReveal, setShowReveal] = useState(false);
@@ -35,7 +38,17 @@ export default function Security() {
   }, [revealed]);
 
   if (!info) {
-    return error ? <ErrorBanner message={error} /> : <div className="text-sm text-slate-400">Đang tải...</div>;
+    if (error) return <ErrorBanner message={error} />;
+    return (
+      <div className="space-y-4">
+        <Card title="Thông tin Xác thực">
+          <CardSkeleton lines={5} />
+        </Card>
+        <Card title="Cấu hình Giới hạn & Trạng thái">
+          <CardSkeleton lines={3} />
+        </Card>
+      </div>
+    );
   }
 
   return (
@@ -95,6 +108,7 @@ export default function Security() {
           onRevealed={(secret) => {
             setRevealed({ secret, expiresIn: 60 });
             setShowReveal(false);
+            toast.success("Đã xác thực — App Secret sẽ tự ẩn sau 60 giây.");
           }}
         />
       )}
@@ -106,6 +120,7 @@ export default function Security() {
           onRotated={(secret, expiresAt) => {
             setRotated({ secret, expiresAt });
             setShowRotate(false);
+            toast.success("Đã xoay vòng App Secret thành công.");
             load();
           }}
         />
@@ -140,17 +155,17 @@ function StatusForm({
   const [status, setStatus] = useState(info.status);
   const [rateLimit, setRateLimit] = useState(info.rate_limit_rpm);
   const [saving, setSaving] = useState(false);
-  const [error, setError] = useState<string | null>(null);
+  const toast = useToast();
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     setSaving(true);
-    setError(null);
     try {
       await api.put(`/admin/apps/${appCode}/security/status`, { status, rate_limit_rpm: rateLimit });
+      toast.success("Đã lưu cấu hình giới hạn & trạng thái.");
       onSaved();
     } catch (err) {
-      setError(err instanceof ApiError ? err.message : "Không thể cập nhật cấu hình.");
+      toast.error(toastMessageFromApiError(err, "Không thể cập nhật cấu hình."));
     } finally {
       setSaving(false);
     }
@@ -158,7 +173,6 @@ function StatusForm({
 
   return (
     <form onSubmit={submit} className="max-w-sm">
-      <ErrorBanner message={error} />
       <Field label="Trạng thái ứng dụng">
         <Select disabled={disabled} value={status} onChange={(e) => setStatus(e.target.value as SecurityInfo["status"])}>
           <option value="ACTIVE">ACTIVE</option>
