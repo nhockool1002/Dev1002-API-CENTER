@@ -369,7 +369,7 @@ func importCatalog(ctx context.Context, tx pgx.Tx, entries []manifestEntry) (int
 			sort.Strings(variants)
 			for _, variant := range variants {
 				relPath := e.Files[frame][variant]
-				storageKey := storage.AppFolderPrefix(appCode) + "catalog/" + relPath
+				storageKey := storage.AppFolderPrefix(appCode) + "badges/" + relPath
 				rowsSrc = append(rowsSrc, []interface{}{e.Country, e.Slug, frame, variant, storageKey})
 			}
 		}
@@ -436,7 +436,7 @@ func nullIfEmpty(s string) interface{} {
 }
 
 // uploadAllSVGs đọc từng file SVG trực tiếp từ zip (không giải nén ra đĩa) rồi PUT lên R2
-// theo đúng storage_key đã tính ở importCatalog (AppFolderPrefix + "catalog/" + đường dẫn
+// theo đúng storage_key đã tính ở importCatalog (AppFolderPrefix + "badges/" + đường dẫn
 // tương đối gốc trong manifest) — giữ nguyên cấu trúc thư mục gốc để dễ đối chiếu ngược.
 func uploadAllSVGs(ctx context.Context, zr *zip.Reader, set *storage.Settings, entries []manifestEntry) (int, error) {
 	files := map[string]*zip.File{}
@@ -472,7 +472,7 @@ func uploadAllSVGs(ctx context.Context, zr *zip.Reader, set *storage.Settings, e
 				if err != nil {
 					return uploaded, fmt.Errorf("đọc %q trong zip: %w", relPath, err)
 				}
-				storageKey := storage.AppFolderPrefix(appCode) + "catalog/" + relPath
+				storageKey := storage.AppFolderPrefix(appCode) + "badges/" + relPath
 				if err := storage.PutObject(ctx, set, storageKey, data); err != nil {
 					return uploaded, fmt.Errorf("put object %q: %w", storageKey, err)
 				}
