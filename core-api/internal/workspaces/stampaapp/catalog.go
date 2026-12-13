@@ -192,6 +192,15 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 		return nil, apperrors.New(404, "STAMPA_COUNTRY_UNKNOWN", "Không tìm thấy quốc gia này trong danh mục.")
 	}
 
+	// Cache phía client: FE gọi 1 lần/quốc gia, lưu kèm catalog_version; lần sau gửi lại
+	// ?version=<đã lưu> — nếu danh mục (kể cả đường dẫn ảnh dấu) chưa đổi thì trả về ngay
+	// {unchanged:true} thay vì query lại toàn bộ destinations + stamp files (cùng mẫu với
+	// GET_REGIONS_CATALOG/GET_BOUNDARY_PACK).
+	catalogVersion := catalogVersionValue(ctx, tx)
+	if v := c.Query("version"); v != "" && v == catalogVersion {
+		return map[string]interface{}{"catalog_version": catalogVersion, "unchanged": true}, nil
+	}
+
 	// Nạp TOÀN BỘ file SVG của cả nước (mọi destination_slug, kể cả "<iso>-country") trong
 	// đúng 1 query rồi mới mở query destinations_catalog — KHÔNG mở query lồng trong lúc 1 Rows
 	// khác của cùng tx/connection còn sống (pgx không hỗ trợ 2 Rows mở song song trên cùng 1
@@ -236,6 +245,7 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 
 	_ = locale
 	return map[string]interface{}{
+		"catalog_version": catalogVersion,
 		"country": map[string]interface{}{
 			"iso": country, "name": countryName, "native": countryNative, "region": countryRegion,
 			"country_stamp": map[string]interface{}{"slug": countrySlug, "icon": countryIcon, "frame": countryFrame, "svg": countryFiles},
@@ -243,6 +253,7 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 		"destinations": destinations,
 	}, nil
 }
+
 
 // allStampFilesForCountry trả map destination_slug -> {frame: {variant: relative_svg_path}}
 // cho TOÀN BỘ điểm đến của 1 quốc gia (kể cả slug "<iso>-country") trong đúng 1 round-trip DB.

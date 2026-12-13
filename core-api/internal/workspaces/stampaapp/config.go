@@ -6,11 +6,13 @@ package stampaapp
 
 import (
 	"encoding/json"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
+	"dev1002-api-center/core-api/internal/storage"
 	"dev1002-api-center/core-api/internal/workspaces"
 )
 
@@ -57,6 +59,19 @@ func handleGetAppConfig(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 	}
 	cfg["catalog_version"] = catalogVersion
 	cfg["boundaries_version"] = boundariesVersion
+	// stamp_cdn_base: ghi đè giá trị seed (placeholder DEV) bằng public_base_url THẬT đang cấu
+	// hình cho R2 (Admin > Data Browser > storage_settings) — không hardcode domain CDN giả nào
+	// ở đây, vì chỉ ops mới biết domain thật. Nếu chưa cấu hình public_base_url, giữ nguyên giá
+	// trị seed để không 500, nhưng link con dấu sẽ không tải được cho tới khi ops điền domain thật.
+	if store := workspaces.Storage(); store != nil {
+		if set, err := store.Load(ctx); err == nil && set.PublicBaseURL != "" {
+			base := strings.TrimRight(set.PublicBaseURL, "/")
+			if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
+				base = "https://" + base
+			}
+			cfg["stamp_cdn_base"] = base + "/" + storage.AppFolderPrefix(appCode) + "badges/"
+		}
+	}
 	return cfg, nil
 }
 
