@@ -9,5 +9,6 @@ import (
 	_ "dev1002-api-center/core-api/internal/workspaces/kapinotes"
 	_ "dev1002-api-center/core-api/internal/workspaces/kbookmark"
 	_ "dev1002-api-center/core-api/internal/workspaces/motobrawl"
+	_ "dev1002-api-center/core-api/internal/workspaces/stampaapp"
 	_ "dev1002-api-center/core-api/internal/workspaces/tramtailieu247"
 )
