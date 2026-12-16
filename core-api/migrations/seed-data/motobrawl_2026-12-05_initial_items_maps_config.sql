@@ -269,6 +269,21 @@ ON CONFLICT (map_id) DO NOTHING;
 -- latest_build). Dùng UPDATE (không phải INSERT) vì key này đã tồn tại từ seed ban đầu.
 UPDATE app_config SET value = '"v100"'::jsonb, updated_at = NOW() WHERE key = 'latest_build';
 
+-- Bản beta-5 (motobrawl_them_map_tokyo_night.md, 2026-12-16): map đặc biệt "Tokyo Night".
+-- always_open=true, CÙNG NHÓM elephant/nordic/redcanyon/neonring (luôn mở, không theo chuỗi mở
+-- khoá career). sort_order=74 = SAU map career cuối cùng hiện có (h10_10=73), KHÔNG chèn vào
+-- giữa 24..73 (đã có người chơi tiến bộ dở dang qua chuỗi đó) — vẫn đúng tinh thần "sau neonring,
+-- không chen vào giữa chuỗi career" của order doc: tokyo nằm hẳn sau toàn bộ chuỗi, không xen vào
+-- quan hệ "next sort_order" giữa 2 map career liền kề nào. lap_length_m/min_lap_ms lấy ĐÚNG số
+-- đo thật game cung cấp lần này (khác các map trước — không còn là placeholder).
+INSERT INTO maps (map_id, name, default_laps, lap_length_m, min_lap_ms, active, sort_order, always_open) VALUES
+	('tokyo', 'Tokyo Night', 3, 8622, 39191, true, 74, true)
+ON CONFLICT (map_id) DO NOTHING;
+
+-- Bản beta-5: nâng latest_build lên "v104" (build hiện tại của v0.0.1-beta-5) — order doc ghi
+-- "nếu muốn cập nhật" (không bắt buộc) nhưng vẫn làm theo đúng cách đã làm ở beta-1 cho nhất quán.
+UPDATE app_config SET value = '"v104"'::jsonb, updated_at = NOW() WHERE key = 'latest_build';
+
 -- Tài khoản admin game (is_admin=true -> luôn nhận features.cheat=true ở GET_CONFIG, và là
 -- tài khoản duy nhất được gọi ADMIN_RESET_ALL_DATA — xem admin.go) theo yêu cầu người dùng
 -- 2026-12-05: username=admin. password_hash dưới đây tạo offline bằng CHÍNH
