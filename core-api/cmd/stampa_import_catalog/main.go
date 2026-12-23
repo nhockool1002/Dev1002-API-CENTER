@@ -37,6 +37,8 @@ import (
 	"log"
 	"sort"
 	"strings"
+	"sync"
+	"sync/atomic"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -435,16 +437,72 @@ func nullIfEmpty(s string) interface{} {
 	return s
 }
 
-// uploadAllSVGs đọc từng file SVG trực tiếp từ zip (không giải nén ra đĩa) rồi PUT lên R2
-// theo đúng storage_key đã tính ở importCatalog (AppFolderPrefix + "badges/" + đường dẫn
-// tương đối gốc trong manifest) — giữ nguyên cấu trúc thư mục gốc để dễ đối chiếu ngược.
+// uploadAllSVGs đọc từng file SVG trực tiếp từ zip (không giải nén ra đĩa) rồi PUT lên R2 theo
+// đúng storage_key đã tính ở importCatalog (AppFolderPrefix + "badges/" + đường dẫn tương đối
+// gốc trong manifest) — giữ nguyên cấu trúc thư mục gốc để dễ đối chiếu ngược.
+//
+// PUT qua 1 worker pool cố định (uploadWorkerCount goroutine) thay vì tuần tự từng file — tuần
+// tự từng request round-trip tới R2 từng mất ~1-2s/file, với 59k file sẽ mất nhiều giờ (đã thực
+// đo: ~57 phút mới xong 6.042 file); 32 worker song song đưa thời gian tổng xuống còn vài chục
+// phút. Mở+đọc từng *zip.File vẫn an toàn gọi đồng thời vì mỗi Open() trả về 1 io.ReadCloser độc
+// lập — chỉ map "files" (chỉ đọc sau khi dựng xong, trước khi worker chạy) được chia sẻ, không
+// có race.
+const uploadWorkerCount = 32
+
 func uploadAllSVGs(ctx context.Context, zr *zip.Reader, set *storage.Settings, entries []manifestEntry) (int, error) {
 	files := map[string]*zip.File{}
 	for _, f := range zr.File {
 		files[f.Name] = f
 	}
 
-	uploaded := 0
+	type job struct{ relPath string }
+	jobs := make(chan job, uploadWorkerCount*2)
+	var uploaded int64
+	var firstErr error
+	var errMu sync.Mutex
+	setErr := func(err error) {
+		errMu.Lock()
+		if firstErr == nil {
+			firstErr = err
+		}
+		errMu.Unlock()
+	}
+
+	var wg sync.WaitGroup
+	for w := 0; w < uploadWorkerCount; w++ {
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			for j := range jobs {
+				zf, ok := files[j.relPath]
+				if !ok {
+					setErr(fmt.Errorf("thiếu file %q trong zip (manifest tham chiếu nhưng không có trong zip)", j.relPath))
+					continue
+				}
+				rc, err := zf.Open()
+				if err != nil {
+					setErr(fmt.Errorf("mở %q trong zip: %w", j.relPath, err))
+					continue
+				}
+				data, err := io.ReadAll(rc)
+				rc.Close()
+				if err != nil {
+					setErr(fmt.Errorf("đọc %q trong zip: %w", j.relPath, err))
+					continue
+				}
+				storageKey := storage.AppFolderPrefix(appCode) + "badges/" + j.relPath
+				if err := storage.PutObject(ctx, set, storageKey, data); err != nil {
+					setErr(fmt.Errorf("put object %q: %w", storageKey, err))
+					continue
+				}
+				n := atomic.AddInt64(&uploaded, 1)
+				if n%2000 == 0 {
+					log.Printf("đã upload %d file...", n)
+				}
+			}
+		}()
+	}
+
 	for _, e := range entries {
 		frames := make([]string, 0, len(e.Files))
 		for frame := range e.Files {
@@ -458,30 +516,12 @@ func uploadAllSVGs(ctx context.Context, zr *zip.Reader, set *storage.Settings, e
 			}
 			sort.Strings(variants)
 			for _, variant := range variants {
-				relPath := e.Files[frame][variant]
-				zf, ok := files[relPath]
-				if !ok {
-					return uploaded, fmt.Errorf("thiếu file %q trong zip (manifest tham chiếu nhưng không có trong zip)", relPath)
-				}
-				rc, err := zf.Open()
-				if err != nil {
-					return uploaded, fmt.Errorf("mở %q trong zip: %w", relPath, err)
-				}
-				data, err := io.ReadAll(rc)
-				rc.Close()
-				if err != nil {
-					return uploaded, fmt.Errorf("đọc %q trong zip: %w", relPath, err)
-				}
-				storageKey := storage.AppFolderPrefix(appCode) + "badges/" + relPath
-				if err := storage.PutObject(ctx, set, storageKey, data); err != nil {
-					return uploaded, fmt.Errorf("put object %q: %w", storageKey, err)
-				}
-				uploaded++
-				if uploaded%2000 == 0 {
-					log.Printf("đã upload %d file...", uploaded)
-				}
+				jobs <- job{relPath: e.Files[frame][variant]}
 			}
 		}
 	}
-	return uploaded, nil
+	close(jobs)
+	wg.Wait()
+
+	return int(uploaded), firstErr
 }
