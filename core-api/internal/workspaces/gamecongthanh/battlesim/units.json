@@ -1,0 +1,41 @@
+{
+ "statPerLevel": 0.2,
+ "maxLevel": 3,
+ "units": {
+  "militia": {
+   "kind": "infantry",
+   "hp": 30,
+   "attack": 4
+  },
+  "spearman": {
+   "kind": "infantry",
+   "hp": 55,
+   "attack": 8
+  },
+  "archer": {
+   "kind": "ranged",
+   "hp": 35,
+   "attack": 7
+  },
+  "shield": {
+   "kind": "infantry",
+   "hp": 90,
+   "attack": 6
+  },
+  "cavalry": {
+   "kind": "cavalry",
+   "hp": 110,
+   "attack": 13
+  },
+  "siege_tower": {
+   "kind": "tower",
+   "hp": 320,
+   "attack": 0
+  },
+  "cannon": {
+   "kind": "cannon",
+   "hp": 180,
+   "attack": 40
+  }
+ }
+}

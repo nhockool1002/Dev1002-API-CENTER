@@ -144,9 +144,8 @@ func init() {
 			active      BOOLEAN NOT NULL DEFAULT true
 		);
 
-		-- battles: lưu NGUYÊN input/kết quả client báo lên — batch này KHÔNG tự chạy lại
-		-- simulate() để phán định (việc đó là "future work" theo đúng Order Format #13) —
-		-- chỉ lưu trung thực để tái thẩm định sau.
+		-- battles: lưu NGUYÊN input/kết quả client báo lên, kèm phán quyết của máy chủ
+		-- (các cột accepted/server_* thêm bên dưới).
 		CREATE TABLE IF NOT EXISTS battles (
 			id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 			user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
@@ -158,6 +157,12 @@ func init() {
 			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
 		);
 		CREATE INDEX IF NOT EXISTS idx_battles_user_created ON battles(user_id, created_at DESC);
+
+		-- Phán quyết của máy chủ sau khi tự chạy lại mô phỏng (battlesim). NULL = trận lưu trước
+		-- khi có thẩm định. accepted=false nghĩa là kết quả client báo KHÔNG khớp bản máy chủ.
+		ALTER TABLE battles ADD COLUMN IF NOT EXISTS accepted BOOLEAN;
+		ALTER TABLE battles ADD COLUMN IF NOT EXISTS server_winner VARCHAR(10);
+		ALTER TABLE battles ADD COLUMN IF NOT EXISTS server_ticks INT;
 	`)
 }
 
