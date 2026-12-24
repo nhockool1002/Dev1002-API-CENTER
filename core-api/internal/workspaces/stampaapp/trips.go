@@ -998,7 +998,8 @@ func handleCreateCheckin(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *w
 
 	var stampResult interface{}
 	if placeID != "" && destSlug != nil && placeCountry != nil {
-		resp, aerr := performStampClaim(ctx, tx, userID, clientCheckinID+":auto-stamp", *destSlug, *placeCountry, at, lat, lng, 0, "manual_checkin", tripID, false)
+		zeroAccuracy := 0.0
+		resp, aerr := performStampClaim(ctx, tx, userID, clientCheckinID+":auto-stamp", *destSlug, *placeCountry, at, &lat, &lng, &zeroAccuracy, "manual_checkin", tripID, false)
 		if aerr == nil {
 			stampResult = map[string]interface{}{
 				"stamped": true, "slug": *destSlug, "already_stamped": resp["already_stamped"], "microcopy": resp["microcopy"],

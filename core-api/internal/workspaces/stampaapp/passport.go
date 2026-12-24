@@ -53,10 +53,13 @@ func init() {
 			{Name: "destination_slug", In: "body", Type: "string", Required: true},
 			{Name: "country", In: "body", Type: "string", Required: true},
 			{Name: "stamped_at", In: "body", Type: "string", Required: true},
-			{Name: "lat", In: "body", Type: "number", Required: true},
-			{Name: "lng", In: "body", Type: "number", Required: true},
-			{Name: "accuracy_m", In: "body", Type: "number", Required: true},
-			{Name: "method", In: "body", Type: "string", Required: true, Enum: []string{"gps_auto", "manual_checkin", "photo_import"}},
+			// lat/lng/accuracy_m KHÔNG Required ở đây — method=past_visit (issue stamppaapp#4,
+			// mục 13) đóng dấu cho nơi đã đi trước đây, không có vị trí lúc đóng dấu thật.
+			// handleClaimStamp tự bắt buộc 3 field này cho mọi method KHÁC past_visit.
+			{Name: "lat", In: "body", Type: "number"},
+			{Name: "lng", In: "body", Type: "number"},
+			{Name: "accuracy_m", In: "body", Type: "number"},
+			{Name: "method", In: "body", Type: "string", Required: true, Enum: []string{"gps_auto", "manual_checkin", "photo_import", "past_visit"}},
 			{Name: "trip_id", In: "body", Type: "string"},
 			{Name: "is_mock_location", In: "body", Type: "boolean"},
 		},
@@ -65,6 +68,7 @@ func init() {
 			{Code: "STAMPA_LOCATION_SUSPICIOUS", HTTPStatus: 403, Message: "Vị trí đáng ngờ (giả lập GPS hoặc tốc độ di chuyển bất thường)."},
 			{Code: "STAMPA_MANUAL_CHECKIN_LIMIT", HTTPStatus: 429, Message: "Đã vượt quá 10 lần check-in thủ công hôm nay."},
 			{Code: "STAMPA_DESTINATION_UNKNOWN", HTTPStatus: 404, Message: "Không tìm thấy điểm đến này trong danh mục."},
+			{Code: "STAMPA_STAMP_DATE_INVALID", HTTPStatus: 422, Message: "Ngày đóng dấu không hợp lệ."},
 		},
 		Handler: handleClaimStamp,
 	})
@@ -86,12 +90,25 @@ func init() {
 			{Name: "country", In: "body", Type: "string", Required: true},
 			{Name: "frame", In: "body", Type: "string", Enum: []string{"rec", "C", "R", "O", "G"}},
 			{Name: "cover_photo_id", In: "body", Type: "string"},
+			{Name: "stamped_at", In: "body", Type: "string"},
 		},
 		BusinessErrors: []workspaces.BusinessError{
 			{Code: "STAMPA_STAMP_NOT_FOUND", HTTPStatus: 404, Message: "Bạn chưa đóng dấu điểm đến này."},
 			{Code: "STAMPA_PHOTO_NOT_OWNED", HTTPStatus: 403, Message: "Ảnh này không thuộc hộ chiếu của bạn."},
+			{Code: "STAMPA_STAMP_DATE_INVALID", HTTPStatus: 422, Message: "Ngày đóng dấu không hợp lệ."},
+			{Code: "STAMPA_STAMP_DATE_LOCKED", HTTPStatus: 403, Message: "Không đổi được ngày của con dấu đóng bằng GPS hoặc từ ảnh."},
 		},
 		Handler: handleUpdateStampStyle,
+	})
+
+	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+		AppCode: appCode, EndpointCode: "DELETE_STAMP", HTTPMethod: "DELETE", RoutePath: "/passport/stamps",
+		Description: "Xoá con dấu đóng nhầm (issue stamppaapp#4 mục 15) — không xoá chuyến đi/ảnh/check-in liên quan.",
+		AuthLevel:   "APP_SIGN_USER_JWT", RequireUserJWT: true,
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "STAMPA_STAMP_NOT_FOUND", HTTPStatus: 404, Message: "Bạn chưa đóng dấu điểm đến này."},
+		},
+		Handler: handleDeleteStamp,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -422,12 +439,26 @@ func handleClaimStamp(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *work
 	slug := stringField(body, "destination_slug")
 	country := upperASCII(stringField(body, "country"))
 	stampedAt := parseTimeOrNow(stringField(body, "stamped_at"))
-	lat, _ := numberField(body, "lat")
-	lng, _ := numberField(body, "lng")
-	accuracyM, _ := numberField(body, "accuracy_m")
 	method := stringField(body, "method")
 	tripID := stringField(body, "trip_id")
 	isMockLocation := boolFieldDefault(body, "is_mock_location", false)
+
+	var lat, lng, accuracyM *float64
+	if v, ok := numberField(body, "lat"); ok {
+		lat = &v
+	}
+	if v, ok := numberField(body, "lng"); ok {
+		lng = &v
+	}
+	if v, ok := numberField(body, "accuracy_m"); ok {
+		accuracyM = &v
+	}
+	// lat/lng/accuracy_m không Required ở RequestSchema (người đóng dấu "đã từng đến đây" —
+	// method=past_visit — không có vị trí lúc đóng dấu thật), nên bắt buộc thủ công ở đây cho
+	// mọi method KHÁC past_visit, thay vì khai báo tĩnh được.
+	if method != "past_visit" && (lat == nil || lng == nil || accuracyM == nil) {
+		return nil, apperrors.ErrInvalidParameters
+	}
 
 	return performStampClaim(ctx, tx, userID, clientClaimID, slug, country, stampedAt, lat, lng, accuracyM, method, tripID, isMockLocation)
 }
@@ -435,7 +466,7 @@ func handleClaimStamp(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *work
 // performStampClaim chứa toàn bộ nghiệp vụ CLAIM_STAMP thật — tách riêng khỏi handler để
 // CREATE_CHECKIN (trips.go) có thể tự-động đóng dấu theo đúng 1 đường logic duy nhất khi
 // check-in thủ công rơi vào 1 điểm đến chưa đóng dấu, thay vì chép lại.
-func performStampClaim(ctx context.Context, tx pgx.Tx, userID, clientClaimID, slug, country string, stampedAt time.Time, lat, lng, accuracyM float64, method, tripID string, isMockLocation bool) (map[string]interface{}, *apperrors.AppError) {
+func performStampClaim(ctx context.Context, tx pgx.Tx, userID, clientClaimID, slug, country string, stampedAt time.Time, lat, lng, accuracyM *float64, method, tripID string, isMockLocation bool) (map[string]interface{}, *apperrors.AppError) {
 	tripIDArg := nullableString(tripID)
 	var recommendedFrame string
 	if err := tx.QueryRow(ctx, `SELECT recommended_frame FROM destinations_catalog WHERE country = $1 AND slug = $2`, country, slug).Scan(&recommendedFrame); err != nil {
@@ -453,27 +484,39 @@ func performStampClaim(ctx context.Context, tx pgx.Tx, userID, clientClaimID, sl
 		return claimStampResponse(ctx, tx, userID, existing.slug, existing.country, existing.frame, existing.method, existing.stampedAt, true), nil
 	}
 
+	// Chặn ngày đóng dấu ở tương lai — cho lệch 24h vì múi giờ thiết bị. Áp dụng cho mọi
+	// method (không riêng past_visit): dù GPS/ảnh cũng không có lý do hợp lệ nào để đóng dấu
+	// cho một thời điểm chưa tới.
+	if isFutureStampDate(stampedAt) {
+		return nil, apperrors.New(422, "STAMPA_STAMP_DATE_INVALID", "Ngày đóng dấu không hợp lệ.")
+	}
+
 	if isMockLocation {
 		return nil, apperrors.New(403, "STAMPA_LOCATION_SUSPICIOUS", "Vị trí đáng ngờ (phát hiện giả lập GPS).")
 	}
 
-	maxAccuracy := 1000.0
-	if method == "manual_checkin" {
-		maxAccuracy = 3000.0
-	}
-	if method != "photo_import" && accuracyM > maxAccuracy {
-		return nil, apperrors.New(422, "STAMPA_GPS_INACCURATE", "Độ chính xác GPS không đủ để đóng dấu.")
-	}
-
-	if method == "manual_checkin" {
-		count, err := manualCheckinCountToday(ctx, tx, userID)
-		if err == nil && count >= 10 {
-			return nil, apperrors.New(429, "STAMPA_MANUAL_CHECKIN_LIMIT", "Đã vượt quá 10 lần check-in thủ công hôm nay.")
+	if method != "past_visit" {
+		maxAccuracy := 1000.0
+		if method == "manual_checkin" {
+			maxAccuracy = 3000.0
 		}
-	}
+		if method != "photo_import" && *accuracyM > maxAccuracy {
+			return nil, apperrors.New(422, "STAMPA_GPS_INACCURATE", "Độ chính xác GPS không đủ để đóng dấu.")
+		}
 
-	if suspicious := checkImplausibleSpeed(ctx, tx, userID, lat, lng, stampedAt); suspicious {
-		return nil, apperrors.New(403, "STAMPA_LOCATION_SUSPICIOUS", "Tốc độ di chuyển giữa 2 lần đóng dấu gần nhau bất thường.")
+		if method == "manual_checkin" {
+			count, err := manualCheckinCountToday(ctx, tx, userID)
+			if err == nil && count >= 10 {
+				return nil, apperrors.New(429, "STAMPA_MANUAL_CHECKIN_LIMIT", "Đã vượt quá 10 lần check-in thủ công hôm nay.")
+			}
+		}
+
+		// past_visit không có vị trí thật (khai lại ngày đã đi) nên không đưa vào so sánh tốc
+		// độ — cả ở đây lẫn trong dữ liệu checkImplausibleSpeed dùng để so cho các claim SAU này
+		// (xem WHERE method != 'past_visit' trong hàm đó).
+		if suspicious := checkImplausibleSpeed(ctx, tx, userID, *lat, *lng, stampedAt); suspicious {
+			return nil, apperrors.New(403, "STAMPA_LOCATION_SUSPICIOUS", "Tốc độ di chuyển giữa 2 lần đóng dấu gần nhau bất thường.")
+		}
 	}
 
 	alreadyStamped := false
@@ -535,6 +578,17 @@ func claimStampResponse(ctx context.Context, tx pgx.Tx, userID, slug, country, f
 	}
 }
 
+// isFutureStampDate chặn ngày đóng dấu ở tương lai — cho lệch 24h vì múi giờ thiết bị.
+// Dùng chung bởi CLAIM_STAMP và UPDATE_STAMP_STYLE (sửa ngày).
+func isFutureStampDate(t time.Time) bool {
+	return t.After(time.Now().Add(24 * time.Hour))
+}
+
+// stampDateEditableMethods: chỉ các dấu KHÔNG do GPS/ảnh tự xác định thời điểm mới cho sửa
+// ngày (issue stamppaapp#4 mục 14) — gps_auto/photo_import ghi nhận đúng lúc nó xảy ra, không
+// có lý do hợp lệ để người dùng tự đổi.
+var stampDateEditableMethods = map[string]bool{"past_visit": true, "manual_checkin": true, "guest_import": true}
+
 func manualCheckinCountToday(ctx context.Context, tx pgx.Tx, userID string) (int, error) {
 	var count int
 	err := tx.QueryRow(ctx, `
@@ -548,7 +602,7 @@ func manualCheckinCountToday(ctx context.Context, tx pgx.Tx, userID string) (int
 // ngụ ý quá cao (>1000 km/h) bị coi là giả mạo. Không có dữ liệu trước đó -> luôn hợp lệ.
 func checkImplausibleSpeed(ctx context.Context, tx pgx.Tx, userID string, lat, lng float64, stampedAt time.Time) bool {
 	rows, err := tx.Query(ctx, `
-		SELECT lat, lng, stamped_at AS t FROM passport_stamps WHERE user_id = $1
+		SELECT lat, lng, stamped_at AS t FROM passport_stamps WHERE user_id = $1 AND method != 'past_visit'
 		UNION ALL
 		SELECT lat, lng, at AS t FROM trip_checkins WHERE user_id = $1
 		ORDER BY t DESC LIMIT 1`, userID)
@@ -628,9 +682,12 @@ func handleUpdateStampStyle(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 	country := upperASCII(stringField(body, "country"))
 	frame := stringField(body, "frame")
 	coverPhotoRaw, hasCoverPhoto := body["cover_photo_id"]
+	stampedAtRaw, hasStampedAt := body["stamped_at"]
 
-	var existingFrame string
-	if err := tx.QueryRow(ctx, `SELECT frame FROM passport_stamps WHERE user_id = $1 AND destination_slug = $2 AND country = $3`, userID, slug, country).Scan(&existingFrame); err != nil {
+	var existingFrame, existingMethod string
+	var existingStampedAt time.Time
+	if err := tx.QueryRow(ctx, `SELECT frame, method, stamped_at FROM passport_stamps WHERE user_id = $1 AND destination_slug = $2 AND country = $3`, userID, slug, country).
+		Scan(&existingFrame, &existingMethod, &existingStampedAt); err != nil {
 		return nil, apperrors.New(404, "STAMPA_STAMP_NOT_FOUND", "Bạn chưa đóng dấu điểm đến này.")
 	}
 
@@ -641,6 +698,20 @@ func handleUpdateStampStyle(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 		} else {
 			newFrame = frame
 		}
+	}
+
+	// Sửa ngày đóng dấu (issue stamppaapp#4 mục 14) — chỉ cho các method không tự xác định
+	// thời điểm bằng GPS/ảnh (xem stampDateEditableMethods).
+	newStampedAt := existingStampedAt
+	if hasStampedAt && stampedAtRaw != nil && stampedAtRaw != "" {
+		if !stampDateEditableMethods[existingMethod] {
+			return nil, apperrors.New(403, "STAMPA_STAMP_DATE_LOCKED", "Không đổi được ngày của con dấu đóng bằng GPS hoặc từ ảnh.")
+		}
+		parsed := parseTimeOrNow(stringField(body, "stamped_at"))
+		if isFutureStampDate(parsed) {
+			return nil, apperrors.New(422, "STAMPA_STAMP_DATE_INVALID", "Ngày đóng dấu không hợp lệ.")
+		}
+		newStampedAt = parsed
 	}
 
 	var coverPhotoID interface{} = nil
@@ -659,18 +730,36 @@ func handleUpdateStampStyle(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 	}
 
 	if setCover {
-		_, _ = tx.Exec(ctx, `UPDATE passport_stamps SET frame = $4, cover_photo_id = $5 WHERE user_id=$1 AND destination_slug=$2 AND country=$3`,
-			userID, slug, country, newFrame, coverPhotoID)
+		_, _ = tx.Exec(ctx, `UPDATE passport_stamps SET frame = $4, stamped_at = $5, cover_photo_id = $6 WHERE user_id=$1 AND destination_slug=$2 AND country=$3`,
+			userID, slug, country, newFrame, newStampedAt, coverPhotoID)
 	} else {
-		_, _ = tx.Exec(ctx, `UPDATE passport_stamps SET frame = $4 WHERE user_id=$1 AND destination_slug=$2 AND country=$3`,
-			userID, slug, country, newFrame)
+		_, _ = tx.Exec(ctx, `UPDATE passport_stamps SET frame = $4, stamped_at = $5 WHERE user_id=$1 AND destination_slug=$2 AND country=$3`,
+			userID, slug, country, newFrame, newStampedAt)
 	}
 
 	var coverURL interface{}
 	if s, ok := coverPhotoID.(string); ok {
 		coverURL = resolveMediaURL(c, ctx, tx, &s)
 	}
-	return map[string]interface{}{"slug": slug, "frame": newFrame, "cover_photo_url": coverURL}, nil
+	return map[string]interface{}{"slug": slug, "frame": newFrame, "stamped_at": newStampedAt, "cover_photo_url": coverURL}, nil
+}
+
+func handleDeleteStamp(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
+	ctx := c.Context()
+	userID := currentUserID(c)
+	slug := c.Query("destination_slug")
+	country := upperASCII(c.Query("country"))
+
+	// Chỉ xoá con dấu — KHÔNG đụng tới chuyến đi/ảnh/check-in liên quan (issue stamppaapp#4
+	// mục 15), nên không cần cascade gì thêm ở đây.
+	tag, err := tx.Exec(ctx, `DELETE FROM passport_stamps WHERE user_id = $1 AND destination_slug = $2 AND country = $3`, userID, slug, country)
+	if err != nil {
+		return nil, apperrors.ErrInternal
+	}
+	if tag.RowsAffected() == 0 {
+		return nil, apperrors.New(404, "STAMPA_STAMP_NOT_FOUND", "Bạn chưa đóng dấu điểm đến này.")
+	}
+	return map[string]interface{}{"deleted": true}, nil
 }
 
 func handleGetExtremePoints(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {

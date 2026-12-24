@@ -358,6 +358,10 @@ func init() {
 		);
 		CREATE INDEX IF NOT EXISTS idx_passport_stamps_user ON passport_stamps(user_id, stamped_at DESC);
 		CREATE UNIQUE INDEX IF NOT EXISTS uq_passport_stamps_claim ON passport_stamps(user_id, client_claim_id) WHERE client_claim_id IS NOT NULL;
+		-- Nới CHECK method thêm 'past_visit' (issue stamppaapp#4 mục 13) — bảng có thể đã tồn
+		-- tại từ trước với CHECK cũ, CREATE TABLE IF NOT EXISTS ở trên không tự sửa nó.
+		ALTER TABLE passport_stamps DROP CONSTRAINT IF EXISTS passport_stamps_method_check;
+		ALTER TABLE passport_stamps ADD CONSTRAINT passport_stamps_method_check CHECK (method IN ('gps_auto','manual_checkin','photo_import','guest_import','past_visit'));
 
 		CREATE TABLE IF NOT EXISTS trips (
 			id              UUID PRIMARY KEY DEFAULT gen_random_uuid(),
