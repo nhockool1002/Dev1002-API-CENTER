@@ -761,8 +761,78 @@ func buildDayTimeline(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, tripID, owne
 		rows.Close()
 	}
 
-	var distanceM int64
-	_ = tx.QueryRow(ctx, `SELECT distance_m FROM trips WHERE id = $1`, tripID).Scan(&distanceM)
+	// Khoảng cách THEO NGÀY tính trực tiếp từ trip_points (issue stamppaapp#5 mục "Địa điểm") —
+	// không còn chia đều distance_m của cả chuyến cho số ngày. Lặp lại đúng thuật toán đã dùng
+	// khi tích luỹ distance_m lúc SYNC_TRIP_POINTS (haversine giữa 2 điểm liên tiếp, bỏ qua
+	// is_paused_segment, lọc nhiễu tốc độ > 250km/h) để số theo ngày cộng dồn đúng bằng
+	// distance_km tổng của trips.distance_m.
+	dayDistanceM := map[int]float64{}
+	{
+		type tp struct {
+			t        int64
+			lat, lng float64
+			paused   bool
+		}
+		var prev *tp
+		rows, err := tx.Query(ctx, `SELECT t, lat, lng, is_paused_segment FROM trip_points WHERE trip_id = $1 ORDER BY seq, idx`, tripID)
+		if err == nil {
+			for rows.Next() {
+				var p tp
+				if rows.Scan(&p.t, &p.lat, &p.lng, &p.paused) != nil {
+					continue
+				}
+				if prev != nil && !p.paused {
+					dKm := haversineKm(prev.lat, prev.lng, p.lat, p.lng)
+					dtSeconds := float64(p.t-prev.t) / 1000
+					if dtSeconds > 0 {
+						speedKmh := dKm / (dtSeconds / 3600)
+						if speedKmh <= 250 {
+							dayIdx := int(time.UnixMilli(prev.t).Sub(startedAt).Hours() / 24)
+							if dayIdx < 0 {
+								dayIdx = 0
+							}
+							dayDistanceM[dayIdx] += dKm * 1000
+						}
+					}
+				}
+				pCopy := p
+				prev = &pCopy
+			}
+			rows.Close()
+		}
+	}
+
+	// Địa điểm đã check-in trong ngày (issue stamppaapp#5) — nối trip_checkins với
+	// places_catalog; check-in không gắn place_id (vị trí tự do) không có tên/loại nên bỏ qua.
+	type placeEntry struct {
+		placeID, name, typeCode string
+		lat, lng                *float64
+		at                      time.Time
+	}
+	dayPlaces := map[int][]placeEntry{}
+	{
+		rows, err := tx.Query(ctx, `
+			SELECT tc.place_id, pc.name, COALESCE(pc.type_code,''), pc.lat, pc.lng, tc.at
+			FROM trip_checkins tc JOIN places_catalog pc ON pc.place_id = tc.place_id
+			WHERE tc.trip_id = $1 ORDER BY tc.at`, tripID)
+		if err == nil {
+			for rows.Next() {
+				var pe placeEntry
+				if rows.Scan(&pe.placeID, &pe.name, &pe.typeCode, &pe.lat, &pe.lng, &pe.at) != nil {
+					continue
+				}
+				if pe.lat != nil && pe.lng != nil && hz.insideZone(*pe.lat, *pe.lng) {
+					continue
+				}
+				dayIdx := int(pe.at.Sub(startedAt).Hours() / 24)
+				if dayIdx < 0 {
+					dayIdx = 0
+				}
+				dayPlaces[dayIdx] = append(dayPlaces[dayIdx], pe)
+			}
+			rows.Close()
+		}
+	}
 
 	out := make([]interface{}, 0, totalDays)
 	for d := 0; d < totalDays; d++ {
@@ -781,13 +851,16 @@ func buildDayTimeline(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, tripID, owne
 				"cover_url": resolveMediaURL(c, ctx, tx, &cl.coverMediaID), "photo_ids": cl.ids, "photos": photos,
 			})
 		}
-		dayDistanceKm := 0.0
-		if totalDays > 0 {
-			dayDistanceKm = float64(distanceM) / 1000 / float64(totalDays)
+		places := make([]interface{}, 0, len(dayPlaces[d]))
+		for _, pe := range dayPlaces[d] {
+			places = append(places, map[string]interface{}{
+				"place_id": pe.placeID, "name": pe.name, "type": pe.typeCode,
+				"lat": pe.lat, "lng": pe.lng, "at": pe.at,
+			})
 		}
 		out = append(out, map[string]interface{}{
-			"day": d + 1, "date": date.Format("2006-01-02"), "distance_km": dayDistanceKm,
-			"places": []interface{}{}, "photo_clusters": clusters,
+			"day": d + 1, "date": date.Format("2006-01-02"), "distance_km": dayDistanceM[d] / 1000,
+			"places": places, "photo_clusters": clusters,
 		})
 	}
 	return out

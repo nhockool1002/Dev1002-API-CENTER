@@ -601,8 +601,12 @@ func manualCheckinCountToday(ctx context.Context, tx pgx.Tx, userID string) (int
 // checkImplausibleSpeed so vị trí claim/checkin GẦN NHẤT của user với vị trí claim mới — tốc độ
 // ngụ ý quá cao (>1000 km/h) bị coi là giả mạo. Không có dữ liệu trước đó -> luôn hợp lệ.
 func checkImplausibleSpeed(ctx context.Context, tx pgx.Tx, userID string, lat, lng float64, stampedAt time.Time) bool {
+	// Loại cả method='past_visit' lẫn các dòng lat/lng NULL (issue stamppaapp#5 — guest_import
+	// không có toạ độ) khỏi vị trí gần nhất: cả hai đều không phải vị trí GPS thật, đưa vào so
+	// sánh tốc độ sẽ làm dấu GPS thật ngay sau đó bị chặn nhầm. trip_checkins.lat/lng luôn
+	// NOT NULL nên không cần lọc ở nhánh đó.
 	rows, err := tx.Query(ctx, `
-		SELECT lat, lng, stamped_at AS t FROM passport_stamps WHERE user_id = $1 AND method != 'past_visit'
+		SELECT lat, lng, stamped_at AS t FROM passport_stamps WHERE user_id = $1 AND method != 'past_visit' AND lat IS NOT NULL AND lng IS NOT NULL
 		UNION ALL
 		SELECT lat, lng, at AS t FROM trip_checkins WHERE user_id = $1
 		ORDER BY t DESC LIMIT 1`, userID)

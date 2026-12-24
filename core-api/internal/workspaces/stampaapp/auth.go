@@ -912,13 +912,29 @@ func importGuestStamps(ctx context.Context, tx pgx.Tx, userID string, items []in
 			continue
 		}
 		stampedAt := parseTimeOrNow(stringField(m, "stamped_at"))
-		lat, _ := numberField(m, "lat")
-		lng, _ := numberField(m, "lng")
+		// Giữ method "past_visit" nếu client gửi kèm (issue stamppaapp#5) — đây là dấu "Đã đi
+		// trước đây" được ghi lúc dùng app ở chế độ khách, gộp lại vẫn phải giữ đúng loại thay
+		// vì bị đổ chung vào 'guest_import'. Mọi giá trị khác (kể cả thiếu field) coi như
+		// 'guest_import' như cũ — không nhận các method chỉ hợp lệ lúc đóng dấu trực tiếp
+		// (gps_auto/manual_checkin/photo_import) qua đường gộp dữ liệu này.
+		method := "guest_import"
+		if stringField(m, "method") == "past_visit" {
+			method = "past_visit"
+		}
+		// Không có toạ độ thì lưu NULL thay vì 0 — (0,0) lọt vào checkImplausibleSpeed làm dấu
+		// GPS thật ngay sau đó có thể bị 403 nhầm (issue stamppaapp#5).
+		var lat, lng *float64
+		if v, ok := numberField(m, "lat"); ok {
+			lat = &v
+		}
+		if v, ok := numberField(m, "lng"); ok {
+			lng = &v
+		}
 		tag, err := tx.Exec(ctx, `
 			INSERT INTO passport_stamps (user_id, destination_slug, country, stamped_at, method, frame, lat, lng, client_claim_id)
-			VALUES ($1,$2,$3,$4,'guest_import',$5,$6,$7,$8)
+			VALUES ($1,$2,$3,$4,$5,$6,$7,$8,$9)
 			ON CONFLICT (user_id, destination_slug, country) DO UPDATE SET stamped_at = LEAST(passport_stamps.stamped_at, EXCLUDED.stamped_at)`,
-			userID, slug, country, stampedAt, frame, lat, lng, nullableString(clientID))
+			userID, slug, country, stampedAt, method, frame, lat, lng, nullableString(clientID))
 		if err == nil && tag.RowsAffected() > 0 {
 			imported++
 		}
