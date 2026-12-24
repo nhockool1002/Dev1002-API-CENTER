@@ -220,7 +220,8 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 
 	rows, err := tx.Query(ctx, `
 		SELECT slug, name, COALESCE(native,''), COALESCE(vn_region,''), recommended_frame, COALESCE(frame_reason,''),
-		       COALESCE(icon,''), COALESCE(landmark_vi,''), COALESCE(landmark_en,''), COALESCE(microcopy_vi,''), COALESCE(microcopy_en,'')
+		       COALESCE(icon,''), COALESCE(landmark_vi,''), COALESCE(landmark_en,''), COALESCE(microcopy_vi,''), COALESCE(microcopy_en,''),
+		       centroid_lat, centroid_lng, bbox_radius_km
 		FROM destinations_catalog WHERE country = $1 AND is_country = false ORDER BY name`, country)
 	if err != nil {
 		return nil, apperrors.ErrInternal
@@ -230,7 +231,9 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 	destinations := []interface{}{}
 	for rows.Next() {
 		var slug, name, native, vnRegion, frame, frameReason, icon, landmarkVi, landmarkEn, microVi, microEn string
-		if err := rows.Scan(&slug, &name, &native, &vnRegion, &frame, &frameReason, &icon, &landmarkVi, &landmarkEn, &microVi, &microEn); err != nil {
+		var centroidLat, centroidLng, bboxRadiusKm *float64
+		if err := rows.Scan(&slug, &name, &native, &vnRegion, &frame, &frameReason, &icon, &landmarkVi, &landmarkEn, &microVi, &microEn,
+			&centroidLat, &centroidLng, &bboxRadiusKm); err != nil {
 			return nil, apperrors.ErrInternal
 		}
 		files := filesBySlug[slug]
@@ -241,6 +244,10 @@ func handleGetDestinations(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 			"slug": slug, "name": name, "native": native, "vn_region": nullableString(vnRegion),
 			"recommended_frame": frame, "frame_reason": frameReason, "icon": icon,
 			"landmark_vi": landmarkVi, "landmark_en": landmarkEn, "microcopy_vi": microVi, "microcopy_en": microEn,
+			// centroid_lat/centroid_lng/bbox_radius_km: toạ độ "bay tới" cho MapLibre khi chưa có
+			// polygon ranh giới thật (issue stamppaapp#7/#8) — null nếu tỉnh chưa có dữ liệu,
+			// FE tự fallback zoom mặc định.
+			"centroid_lat": centroidLat, "centroid_lng": centroidLng, "bbox_radius_km": bboxRadiusKm,
 			"svg": files,
 		})
 	}
