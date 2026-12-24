@@ -548,9 +548,13 @@ func createNotification(ctx context.Context, tx pgx.Tx, recipientID, notifType, 
 	if recipientID == actorID {
 		return nil // không tự thông báo cho chính mình
 	}
+	// actor_user_id là UUID, không được bọc NULLIF($3,'') như 3 cột text còn lại — ép Postgres
+	// suy kiểu $3 theo literal '' (text) thay vì theo cột đích, báo lỗi "actor_user_id is of
+	// type uuid but expression is of type text" (phát hiện khi test FOLLOW_USER cho issue #4).
+	// actorID ở đây không bao giờ rỗng (xem các lời gọi hàm này), nên không cần NULLIF.
 	_, err := tx.Exec(ctx, `
 		INSERT INTO notifications (recipient_user_id, type, actor_user_id, target_type, target_id, text)
-		VALUES ($1,$2,NULLIF($3,''),NULLIF($4,''),NULLIF($5,''),NULLIF($6,''))`,
+		VALUES ($1,$2,$3::uuid,NULLIF($4,''),NULLIF($5,''),NULLIF($6,''))`,
 		recipientID, notifType, actorID, targetType, targetID, text)
 	return err
 }
