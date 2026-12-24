@@ -61,16 +61,16 @@ Trả về TOÀN BỘ tỉnh/bang của 1 quốc gia trong 1 request:
   "catalog_version": "20261213161445",
   "country": {
     "iso": "VN", "name": "Vietnam",
-    "country_stamp": { "slug": "vn-country", "frame": "C", "svg": { "C": { "primary": "stampaapp/badges/svg/primary/VN/vn-country--tron.svg", "...": "..." } } }
+    "country_stamp": { "slug": "vn-country", "frame": "C", "svg": { "C": { "primary": "svg/primary/VN/vn-country--tron.svg", "...": "..." } } }
   },
   "destinations": [
     {
       "slug": "ha-noi", "name": "Hà Nội", "recommended_frame": "C",
       "svg": {
-        "C": { "primary": "stampaapp/badges/svg/primary/VN/ha-noi--tron.svg",
-               "alt":     "stampaapp/badges/svg/alt/VN/ha-noi--tron.svg",
-               "dark":    "stampaapp/badges/svg/dark/VN/ha-noi--tron.svg",
-               "unvisited": "stampaapp/badges/svg/unvisited/VN/ha-noi--tron.svg" },
+        "C": { "primary": "svg/primary/VN/ha-noi--tron.svg",
+               "alt":     "svg/alt/VN/ha-noi--tron.svg",
+               "dark":    "svg/dark/VN/ha-noi--tron.svg",
+               "unvisited": "svg/unvisited/VN/ha-noi--tron.svg" },
         "R": { "...": "4 variant tương tự, khuôn chữ nhật" },
         "O": { "...": "4 variant tương tự, khuôn oval" },
         "G": { "...": "4 variant tương tự, khuôn bát giác" }
@@ -95,9 +95,11 @@ image_url = stamp_cdn_base (từ app/config) + svg[frame][variant] (từ catalog
 Ví dụ: `https://pub-xxxx.r2.dev/stampaapp/badges/` + `svg/primary/VN/ha-noi--tron.svg`
 → `https://pub-xxxx.r2.dev/stampaapp/badges/svg/primary/VN/ha-noi--tron.svg`
 
-**Lưu ý:** `svg[frame][variant]` trong response đã là đường dẫn tương đối ĐẦY ĐỦ (gồm cả
-`svg/<variant>/<ISO>/...`) — chỉ nối thẳng vào `stamp_cdn_base`, không thêm `/` thừa, không tự
-suy luận lại cấu trúc path.
+**Lưu ý:** `svg[frame][variant]` trong response là đường dẫn TƯƠNG ĐỐI, bắt đầu bằng
+`svg/<variant>/<ISO>/...` — KHÔNG có tiền tố `stampaapp/badges/` (tiền tố đó đã nằm sẵn trong
+`stamp_cdn_base`). Trước ngày 2026-12-24, backend trả nhầm `svg[frame][variant]` kèm cả tiền tố
+này, khiến nối với `stamp_cdn_base` bị lặp và 404 (issue #4 mục 7) — đã sửa; chỉ cần nối thẳng
+2 giá trị lại, không thêm `/` thừa, không tự bớt/suy luận lại cấu trúc path.
 
 ## Chọn đúng `frame`/`variant` — đây là lựa chọn của CLIENT, không phải backend
 
@@ -144,3 +146,6 @@ thường, không có lý do gì để app gọi lại backend mỗi lần rende
   trong DB đã khớp đúng path này.
 - Ảnh dấu là asset CÔNG KHAI theo thiết kế (không presign, không cần Bearer token) — khác với ảnh
   do user upload (media/trip photos), vẫn cần presigned URL/private, không liên quan guide này.
+- R2 trả `Content-Type: image/svg+xml` cho toàn bộ 59.152 file (trước ngày 2026-12-24 R2 trả
+  `application/octet-stream` do upload không khai Content-Type, khiến một số trình duyệt/thư viện
+  ảnh tải file thay vì render SVG trực tiếp — đã sửa, không cần đổi gì phía app).

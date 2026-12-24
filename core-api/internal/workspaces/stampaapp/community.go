@@ -196,8 +196,8 @@ func handleGetCommunityFeed(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 		lastPublishAt = publishAt
 		items = append(items, map[string]interface{}{
 			"type": "trip", "trip_id": id,
-			"author":        map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(authorAvatar)},
-			"title":         title, "cover_url": coverPhotoID, "route_preview": jsonRawToAny(routePreview),
+			"author":        map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(c, ctx, tx, authorAvatar)},
+			"title":         title, "cover_url": resolveMediaURL(c, ctx, tx, coverPhotoID), "route_preview": jsonRawToAny(routePreview),
 			"days":          days, "distance_km": float64(distanceM) / 1000, "photos_count": photosCount,
 			"new_stamps":    stamps, "likes_count": likesCount, "comments_count": commentsCount,
 			"liked_by_me":   likedByMe, "published_at": publishAt,
@@ -282,7 +282,7 @@ func handleListTripComments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 		}
 		lastCreated = createdAt
 		items = append(items, map[string]interface{}{
-			"comment_id": id, "author": map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(authorAvatar)},
+			"comment_id": id, "author": map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(c, ctx, tx, authorAvatar)},
 			"text": text, "created_at": createdAt, "is_mine": authorID == userID,
 		})
 	}
@@ -404,7 +404,7 @@ func handleListNotifications(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, e
 		lastCreated = createdAt
 		var actor interface{}
 		if actorID != nil {
-			actor = map[string]interface{}{"user_id": *actorID, "display_name": actorName, "avatar_url": avatarURLFor(actorAvatar)}
+			actor = map[string]interface{}{"user_id": *actorID, "display_name": actorName, "avatar_url": avatarURLFor(c, ctx, tx, actorAvatar)}
 		}
 		items = append(items, map[string]interface{}{
 			"notification_id": id, "type": notifType, "actor": actor,

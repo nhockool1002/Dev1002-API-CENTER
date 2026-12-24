@@ -618,12 +618,17 @@ func bodyStringArray(body map[string]interface{}, key string) []string {
 	return out
 }
 
+// claimGuestImport ghi nhận đã xử lý 1 client_id (chống gửi lại trùng khi app retry). TRƯỚC
+// ĐÂY INSERT không có ON CONFLICT: khi client_id đã tồn tại, Postgres báo lỗi trùng khoá và
+// HUỶ CẢ transaction đang mở (mọi câu lệnh sau + COMMIT đều fail theo), chứ không chỉ bỏ qua
+// đúng 1 item trùng (issue #4 mục 4, nguyên nhân 1). ON CONFLICT DO NOTHING + kiểm tra
+// RowsAffected() mới đúng là "item này đã claim trước đó -> false" mà không làm hỏng transaction.
 func claimGuestImport(ctx context.Context, tx pgx.Tx, userID, kind, clientID string) bool {
 	if clientID == "" {
 		return true
 	}
-	_, err := tx.Exec(ctx, `INSERT INTO guest_import_claims (user_id, kind, client_id) VALUES ($1,$2,$3)`, userID, kind, clientID)
-	return err == nil
+	tag, err := tx.Exec(ctx, `INSERT INTO guest_import_claims (user_id, kind, client_id) VALUES ($1,$2,$3) ON CONFLICT DO NOTHING`, userID, kind, clientID)
+	return err == nil && tag.RowsAffected() > 0
 }
 
 func importGuestStamps(ctx context.Context, tx pgx.Tx, userID string, items []interface{}) (imported, skipped int) {
@@ -633,10 +638,6 @@ func importGuestStamps(ctx context.Context, tx pgx.Tx, userID string, items []in
 			continue
 		}
 		clientID := stringField(m, "client_id")
-		if !claimGuestImport(ctx, tx, userID, "stamp", clientID) {
-			skipped++
-			continue
-		}
 		// destination_slug chỉ duy nhất TRONG 1 quốc gia (vd. nhiều nước cùng có tỉnh "Central") —
 		// client phải gửi kèm "country" (nó đã có sẵn từ GET_DESTINATIONS lúc ghi dấu lúc offline),
 		// không suy ngược country từ slug một mình được.
@@ -645,6 +646,13 @@ func importGuestStamps(ctx context.Context, tx pgx.Tx, userID string, items []in
 		var frame string
 		if err := tx.QueryRow(ctx, `SELECT recommended_frame FROM destinations_catalog WHERE country = $1 AND slug = $2`, country, slug).Scan(&frame); err != nil {
 			continue // (country, destination_slug) không tồn tại trong danh mục -> bỏ qua êm
+		}
+		// Chỉ claim client_id SAU KHI điểm đến đã hợp lệ (issue #4 mục 4, nguyên nhân 2) — nếu
+		// claim trước, 1 điểm đến chưa có trong danh mục sẽ bị coi là "đã claim" vĩnh viễn và
+		// lần gửi lại sau (khi danh mục đã có điểm đến đó) vẫn bị bỏ qua nhầm thành trùng.
+		if !claimGuestImport(ctx, tx, userID, "stamp", clientID) {
+			skipped++
+			continue
 		}
 		stampedAt := parseTimeOrNow(stringField(m, "stamped_at"))
 		lat, _ := numberField(m, "lat")

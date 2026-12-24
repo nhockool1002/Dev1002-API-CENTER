@@ -303,16 +303,29 @@ func GetObject(ctx context.Context, set *Settings, key string) ([]byte, time.Tim
 }
 
 // PutObject ghi đè (hoặc tạo mới) 1 object theo key đầy đủ bên trong bucket dùng chung.
+// Không khai Content-Type (R2 mặc định trả application/octet-stream) — dùng
+// PutObjectWithContentType khi cần trình duyệt/app hiển thị đúng loại file (ảnh, SVG...).
 func PutObject(ctx context.Context, set *Settings, key string, data []byte) error {
+	return PutObjectWithContentType(ctx, set, key, data, "")
+}
+
+// PutObjectWithContentType giống PutObject nhưng khai rõ Content-Type trả về khi GET object
+// (ví dụ "image/svg+xml" cho ảnh con dấu — xem issue #4 mục 7 trên stamppaapp, R2 mặc định trả
+// application/octet-stream nếu không khai, khiến app/trình duyệt tải file thay vì hiển thị ảnh).
+func PutObjectWithContentType(ctx context.Context, set *Settings, key string, data []byte, contentType string) error {
 	client, err := NewClient(ctx, set)
 	if err != nil {
 		return err
 	}
-	_, err = client.PutObject(ctx, &s3.PutObjectInput{
+	input := &s3.PutObjectInput{
 		Bucket: aws.String(set.Bucket),
 		Key:    aws.String(key),
 		Body:   bytes.NewReader(data),
-	})
+	}
+	if contentType != "" {
+		input.ContentType = aws.String(contentType)
+	}
+	_, err = client.PutObject(ctx, input)
 	if err != nil {
 		return fmt.Errorf("put object %q: %w", key, err)
 	}
