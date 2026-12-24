@@ -132,8 +132,8 @@ func handleGetExploreHome(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 				days = int(endedAt.Sub(startedAt).Hours()/24) + 1
 			}
 			featured = append(featured, map[string]interface{}{
-				"trip_id": id, "title": title, "cover_url": coverPhotoID, "distance_km": float64(distanceM) / 1000, "days": days,
-				"author": map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(authorAvatar)},
+				"trip_id": id, "title": title, "cover_url": resolveMediaURL(c, ctx, tx, coverPhotoID), "distance_km": float64(distanceM) / 1000, "days": days,
+				"author": map[string]interface{}{"user_id": authorID, "display_name": authorName, "avatar_url": avatarURLFor(c, ctx, tx, authorAvatar)},
 				"likes_count": likesCount,
 			})
 		}
@@ -266,7 +266,7 @@ func handleSearch(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspac
 				var id string
 				var username, displayName, avatarMediaID *string
 				if rows.Scan(&id, &username, &displayName, &avatarMediaID) == nil {
-					users = append(users, map[string]interface{}{"user_id": id, "username": username, "display_name": displayName, "avatar_url": avatarURLFor(avatarMediaID)})
+					users = append(users, map[string]interface{}{"user_id": id, "username": username, "display_name": displayName, "avatar_url": avatarURLFor(c, ctx, tx, avatarMediaID)})
 				}
 			}
 			rows.Close()
@@ -417,7 +417,7 @@ func handleGetPlaceDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 			var authorName *string
 			if rows.Scan(&photoID, &key, &authorID, &authorName) == nil {
 				photos = append(photos, map[string]interface{}{
-					"photo_id": photoID, "url": key, "author": map[string]interface{}{"user_id": authorID, "display_name": authorName},
+					"photo_id": photoID, "url": resolveStorageKeyURL(c, ctx, key), "author": map[string]interface{}{"user_id": authorID, "display_name": authorName},
 				})
 			}
 		}

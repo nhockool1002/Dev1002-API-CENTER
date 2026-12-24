@@ -6,12 +6,14 @@ package stampaapp
 
 import (
 	"context"
+	"strings"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
 	"dev1002-api-center/core-api/internal/workspaces"
+	"dev1002-api-center/core-api/internal/storage"
 )
 
 func init() {
@@ -265,12 +267,18 @@ func allStampFilesForCountry(ctx context.Context, tx pgx.Tx, country string) (ma
 		return nil, err
 	}
 	defer rows.Close()
+	// storage_key trong DB là key ĐẦY ĐỦ trong bucket ("<app>/badges/svg/..."), còn
+	// GET_APP_CONFIG.stamp_cdn_base đã tự có sẵn tiền tố "<app>/badges/" (config.go) — nối
+	// thẳng 2 cái sẽ bị lặp tiền tố và trả 404 (issue #4 mục 7). Bỏ đúng tiền tố đó ở đây để
+	// giá trị trả về luôn là đường dẫn TƯƠNG ĐỐI ("svg/<variant>/<ISO>/<file>.svg").
+	badgesPrefix := storage.AppFolderPrefix(appCode) + "badges/"
 	out := map[string]map[string]interface{}{}
 	for rows.Next() {
 		var slug, frame, variant, key string
 		if err := rows.Scan(&slug, &frame, &variant, &key); err != nil {
 			continue
 		}
+		key = strings.TrimPrefix(key, badgesPrefix)
 		filesForSlug, ok := out[slug]
 		if !ok {
 			filesForSlug = map[string]interface{}{}

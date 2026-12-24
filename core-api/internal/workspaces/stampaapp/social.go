@@ -208,7 +208,7 @@ func loadFullProfile(c *fiber.Ctx, tx pgx.Tx, viewerID, userID string) (map[stri
 
 	return map[string]interface{}{
 		"user_id": userID, "username": username, "display_name": displayName, "bio": bio,
-		"avatar_url": avatarURLFor(avatarMediaID), "home_country": homeCountry,
+		"avatar_url": avatarURLFor(c, ctx, tx, avatarMediaID), "home_country": homeCountry,
 		"followers_count": followersCount, "following_count": followingCount, "is_pro": isPro,
 		"passport_mini": mini, "created_at": createdAt,
 	}, nil
@@ -230,13 +230,8 @@ func passportMini(ctx context.Context, tx pgx.Tx, userID string) map[string]inte
 	}
 }
 
-func avatarURLFor(mediaID *string) interface{} {
-	if mediaID == nil {
-		return nil
-	}
-	// media_id -> URL thật được build khi serve (storage public base URL + key); ở đây trả về
-	// media_id thô để các API khác tự resolve qua resolveMediaURL (media.go) khi đã có Storage.
-	return *mediaID
+func avatarURLFor(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, mediaID *string) interface{} {
+	return resolveMediaURL(c, ctx, tx, mediaID)
 }
 
 func handleGetPublicProfile(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
@@ -450,7 +445,7 @@ func handleListFollows(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wor
 		}
 		items = append(items, map[string]interface{}{
 			"user_id": id, "username": username, "display_name": displayName,
-			"avatar_url": avatarURLFor(avatarMediaID), "is_following": isFollowing,
+			"avatar_url": avatarURLFor(c, ctx, tx, avatarMediaID), "is_following": isFollowing,
 		})
 		lastCreated = createdAt
 	}

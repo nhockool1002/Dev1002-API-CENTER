@@ -554,7 +554,7 @@ func handleListMyTrips(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wor
 		items = append(items, map[string]interface{}{
 			"trip_id": id, "title": title, "status": tripStatus, "visibility": visibility,
 			"started_at": startedAt, "ended_at": endedAt, "days": days, "distance_km": float64(distanceM) / 1000,
-			"photos_count": photosCount, "cover_url": coverPhotoID, "route_preview": jsonRawToAny(routePreview),
+			"photos_count": photosCount, "cover_url": resolveMediaURL(c, ctx, tx, coverPhotoID), "route_preview": jsonRawToAny(routePreview),
 			"stamps": stamps, "likes_count": likesCount, "comments_count": commentsCount,
 		})
 	}
@@ -638,7 +638,7 @@ func handleGetTripDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *w
 		replayTrack = buildReplayTrack(ctx, tx, tripID, ownerID, redact)
 	}
 
-	days := buildDayTimeline(ctx, tx, tripID, ownerID, startedAt, endedAt, redact)
+	days := buildDayTimeline(c, ctx, tx, tripID, ownerID, startedAt, endedAt, redact)
 
 	var likedByMe bool
 	_ = tx.QueryRow(ctx, `SELECT EXISTS(SELECT 1 FROM trip_likes WHERE trip_id=$1 AND user_id=$2)`, tripID, viewerID).Scan(&likedByMe)
@@ -649,7 +649,7 @@ func handleGetTripDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *w
 	return map[string]interface{}{
 		"trip": map[string]interface{}{
 			"trip_id": tripID,
-			"owner":   map[string]interface{}{"user_id": ownerID, "display_name": ownerDisplayName, "avatar_url": avatarURLFor(ownerAvatarMediaID)},
+			"owner":   map[string]interface{}{"user_id": ownerID, "display_name": ownerDisplayName, "avatar_url": avatarURLFor(c, ctx, tx, ownerAvatarMediaID)},
 			"title": title, "description": description, "visibility": visibility, "status": status,
 			"started_at": startedAt, "ended_at": endedAt,
 			"stats": map[string]interface{}{
@@ -689,7 +689,7 @@ func buildReplayTrack(ctx context.Context, tx pgx.Tx, tripID, ownerID string, re
 
 // buildDayTimeline gom ảnh theo cụm toạ độ làm tròn cho mỗi ngày lịch của chuyến đi — KHÔNG có
 // thuật toán phát hiện địa điểm thật (xem ghi chú đầu file), places luôn trả rỗng.
-func buildDayTimeline(ctx context.Context, tx pgx.Tx, tripID, ownerID string, startedAt time.Time, endedAt *time.Time, redact bool) []interface{} {
+func buildDayTimeline(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, tripID, ownerID string, startedAt time.Time, endedAt *time.Time, redact bool) []interface{} {
 	end := time.Now()
 	if endedAt != nil {
 		end = *endedAt
@@ -707,20 +707,30 @@ func buildDayTimeline(ctx context.Context, tx pgx.Tx, tripID, ownerID string, st
 		hz = loadHomeZone(ctx, tx, ownerID)
 	}
 
+	type clusterPhoto struct {
+		id, mediaID string
+		takenAt     time.Time
+		lat, lng    float64
+		caption     *string
+	}
 	type cluster struct {
-		lat, lng float64
-		count    int
-		coverURL string
-		ids      []string
+		lat, lng    float64
+		count       int
+		coverMediaID string
+		ids         []string
+		photos      []clusterPhoto
 	}
 	dayCluster := map[int]map[string]*cluster{}
-	rows, err := tx.Query(ctx, `SELECT id, media_id, taken_at, lat, lng FROM trip_photos WHERE trip_id = $1 ORDER BY taken_at`, tripID)
+	// Lấy thêm caption để trả kèm trong photos[] (issue #4 mục 3 — app cần ảnh từng cái, không
+	// chỉ 1 cover_url/cụm, để hiện được từng ảnh trong photo_clusters).
+	rows, err := tx.Query(ctx, `SELECT id, media_id, taken_at, lat, lng, caption FROM trip_photos WHERE trip_id = $1 ORDER BY taken_at`, tripID)
 	if err == nil {
 		for rows.Next() {
 			var id, mediaID string
 			var takenAt time.Time
 			var lat, lng *float64
-			if rows.Scan(&id, &mediaID, &takenAt, &lat, &lng) != nil {
+			var caption *string
+			if rows.Scan(&id, &mediaID, &takenAt, &lat, &lng, &caption) != nil {
 				continue
 			}
 			dayIdx := int(takenAt.Sub(startedAt).Hours() / 24)
@@ -741,11 +751,12 @@ func buildDayTimeline(ctx context.Context, tx pgx.Tx, tripID, ownerID string, st
 			}
 			cl, ok := byKey[key]
 			if !ok {
-				cl = &cluster{lat: *lat, lng: *lng, coverURL: mediaID}
+				cl = &cluster{lat: *lat, lng: *lng, coverMediaID: mediaID}
 				byKey[key] = cl
 			}
 			cl.count++
 			cl.ids = append(cl.ids, id)
+			cl.photos = append(cl.photos, clusterPhoto{id: id, mediaID: mediaID, takenAt: takenAt, lat: *lat, lng: *lng, caption: caption})
 		}
 		rows.Close()
 	}
@@ -758,8 +769,16 @@ func buildDayTimeline(ctx context.Context, tx pgx.Tx, tripID, ownerID string, st
 		date := startedAt.AddDate(0, 0, d)
 		clusters := []interface{}{}
 		for _, cl := range dayCluster[d] {
+			photos := make([]interface{}, 0, len(cl.photos))
+			for _, p := range cl.photos {
+				photos = append(photos, map[string]interface{}{
+					"photo_id": p.id, "url": resolveMediaURL(c, ctx, tx, &p.mediaID), "taken_at": p.takenAt,
+					"lat": p.lat, "lng": p.lng, "caption": p.caption,
+				})
+			}
 			clusters = append(clusters, map[string]interface{}{
-				"lat": cl.lat, "lng": cl.lng, "count": cl.count, "cover_url": cl.coverURL, "photo_ids": cl.ids,
+				"lat": cl.lat, "lng": cl.lng, "count": cl.count,
+				"cover_url": resolveMediaURL(c, ctx, tx, &cl.coverMediaID), "photo_ids": cl.ids, "photos": photos,
 			})
 		}
 		dayDistanceKm := 0.0
@@ -884,19 +903,22 @@ func handleGetMapOverview(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 	rows.Close()
 
 	photoClusters := []interface{}{}
+	// Lấy thêm media_id của ảnh đầu tiên trong cụm để trả cover_url thật (issue #4 mục 3 —
+	// trước đây cover_url luôn nil vì query này chưa từng SELECT media_id).
 	photoRows, err := tx.Query(ctx, `
-		SELECT tp.trip_id, tp.lat, tp.lng FROM trip_photos tp JOIN trips t ON t.id = tp.trip_id
+		SELECT tp.trip_id, tp.lat, tp.lng, tp.media_id FROM trip_photos tp JOIN trips t ON t.id = tp.trip_id
 		WHERE t.user_id = $1 AND tp.lat BETWEEN $2 AND $3 AND tp.lng BETWEEN $4 AND $5`,
 		userID, minLat, maxLat, minLng, maxLng)
 	if err == nil {
 		clusterMap := map[string]*struct {
 			lat, lng, count float64
 			tripID          string
+			coverMediaID    string
 		}{}
 		for photoRows.Next() {
-			var tripID string
+			var tripID, mediaID string
 			var lat, lng *float64
-			if photoRows.Scan(&tripID, &lat, &lng) != nil || lat == nil || lng == nil {
+			if photoRows.Scan(&tripID, &lat, &lng, &mediaID) != nil || lat == nil || lng == nil {
 				continue
 			}
 			key := strconv.FormatFloat(math.Round(*lat*100)/100, 'f', 2, 64) + "," + strconv.FormatFloat(math.Round(*lng*100)/100, 'f', 2, 64)
@@ -905,7 +927,8 @@ func handleGetMapOverview(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 				cl = &struct {
 					lat, lng, count float64
 					tripID          string
-				}{lat: *lat, lng: *lng, tripID: tripID}
+					coverMediaID    string
+				}{lat: *lat, lng: *lng, tripID: tripID, coverMediaID: mediaID}
 				clusterMap[key] = cl
 			}
 			cl.count++
@@ -913,7 +936,7 @@ func handleGetMapOverview(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 		photoRows.Close()
 		for _, cl := range clusterMap {
 			photoClusters = append(photoClusters, map[string]interface{}{
-				"lat": cl.lat, "lng": cl.lng, "count": int(cl.count), "cover_url": nil, "trip_id": cl.tripID,
+				"lat": cl.lat, "lng": cl.lng, "count": int(cl.count), "cover_url": resolveMediaURL(c, ctx, tx, &cl.coverMediaID), "trip_id": cl.tripID,
 			})
 		}
 	}

@@ -20,6 +20,7 @@ import (
 	"github.com/jackc/pgx/v5"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
+	"dev1002-api-center/core-api/internal/storage"
 	"dev1002-api-center/core-api/internal/workspaces"
 )
 
@@ -71,6 +72,38 @@ func init() {
 		BusinessErrors: []workspaces.BusinessError{{Code: "STAMPA_PHOTO_NOT_OWNED", HTTPStatus: 403, Message: "Ảnh không thuộc về bạn."}},
 		Handler:        handleDeleteTripPhoto,
 	})
+}
+
+// resolveMediaURL đổi media_id (khoá bảng media) thành presigned GET URL (hết hạn 1h). Dùng
+// cho MỌI avatar_url/cover_url/photo url đang trả về media_id thô (issue #4 mục 3 trên
+// stamppaapp) — ảnh người dùng tải lên không công khai và không có domain CDN cố định như ảnh
+// con dấu SVG (xem config.go stamp_cdn_base, asset công khai, KHÔNG đi qua hàm này).
+func resolveMediaURL(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, mediaID *string) interface{} {
+	if mediaID == nil || *mediaID == "" {
+		return nil
+	}
+	var storageKey string
+	if err := tx.QueryRow(ctx, `SELECT storage_key FROM media WHERE id = $1`, *mediaID).Scan(&storageKey); err != nil {
+		return nil
+	}
+	return resolveStorageKeyURL(c, ctx, storageKey)
+}
+
+// resolveStorageKeyURL presign thẳng 1 storage_key đã biết sẵn (không cần tra bảng media) —
+// dùng khi đã có storage_key trong tay (vd. ATTACH_TRIP_PHOTOS vừa ghi xong).
+func resolveStorageKeyURL(c *fiber.Ctx, ctx context.Context, storageKey string) interface{} {
+	if storageKey == "" {
+		return nil
+	}
+	set, err := workspaces.Storage().Load(ctx)
+	if err != nil {
+		return nil
+	}
+	url, err := storageSignGet(c, set, storageKey)
+	if err != nil {
+		return nil
+	}
+	return url
 }
 
 func isProUser(ctx context.Context, tx pgx.Tx, userID string) bool {
@@ -179,7 +212,25 @@ func handleAttachTripPhotos(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 			continue
 		}
 		if status == "pending" {
-			_, _ = tx.Exec(ctx, `UPDATE media SET status = 'uploaded' WHERE id = $1`, mediaID)
+			// Trước đây chuyển pending -> uploaded không kiểm tra file có thật trên R2 không
+			// (issue #4 mục 5) — client có thể gọi ATTACH_TRIP_PHOTOS trước khi PUT presigned
+			// URL xong (hoặc PUT thất bại) và ảnh sẽ bị coi là "đã gắn" dù chưa hề tồn tại.
+			set, serr := workspaces.Storage().Load(ctx)
+			if serr != nil {
+				failed = append(failed, map[string]interface{}{"media_id": mediaID, "reason": "STAMPA_MEDIA_NOT_READY"})
+				continue
+			}
+			exists, herr := storage.HeadObject(ctx, set, storageKey)
+			if herr != nil || !exists {
+				failed = append(failed, map[string]interface{}{"media_id": mediaID, "reason": "STAMPA_MEDIA_NOT_READY"})
+				continue
+			}
+			// Chưa có pipeline resize/xoá EXIF thật (xem ghi chú đầu file) — gán tạm
+			// exif_stripped_key/thumb_keys trỏ về cùng storage_key gốc để các API đọc ảnh
+			// công khai (GET_PLACE_DETAIL...) không còn bỏ qua ảnh vì cột này là NULL.
+			thumbKeysJSON, _ := jsonMarshalAny(map[string]string{"small": storageKey, "medium": storageKey, "large": storageKey})
+			_, _ = tx.Exec(ctx, `UPDATE media SET status = 'uploaded', exif_stripped_key = $2, thumb_keys = $3::jsonb
+				WHERE id = $1`, mediaID, storageKey, thumbKeysJSON)
 		}
 
 		takenAt := parseTimeOrNow(stringField(m, "taken_at"))
@@ -214,7 +265,7 @@ func handleAttachTripPhotos(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 		}
 		existingCount++
 		attached = append(attached, map[string]interface{}{
-			"photo_id": photoID, "media_id": mediaID, "thumb_url": storageKey, "day": dayIndex + 1,
+			"photo_id": photoID, "media_id": mediaID, "thumb_url": resolveStorageKeyURL(c, ctx, storageKey), "day": dayIndex + 1,
 			"lat": lat, "lng": lng, "located_by": locatedBy,
 		})
 	}
