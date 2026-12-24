@@ -397,7 +397,7 @@ func handleListMyStamps(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 			stampedAt = st.stampedAt
 			tripsCount = st.tripsCount
 			if st.coverPhotoID != nil {
-				coverURL = *st.coverPhotoID
+				coverURL = resolveMediaURL(c, ctx, tx, st.coverPhotoID)
 			}
 		} else {
 			stampedAt = nil
@@ -608,15 +608,12 @@ func handleGetStampDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 			}
 			trips = append(trips, map[string]interface{}{
 				"trip_id": *tripID, "title": title, "started_at": startedAt, "days": days,
-				"distance_km": float64(distanceM) / 1000, "cover_url": coverPhoto,
+				"distance_km": float64(distanceM) / 1000, "cover_url": resolveMediaURL(c, ctx, tx, coverPhoto),
 			})
 		}
 	}
 
-	var coverURL interface{}
-	if coverPhotoID != nil {
-		coverURL = *coverPhotoID
-	}
+	coverURL := resolveMediaURL(c, ctx, tx, coverPhotoID)
 
 	return map[string]interface{}{
 		"slug": slug, "name": name, "stamped_at": stampedAt, "method": method, "frame": frame, "variant": "primary",
@@ -671,7 +668,7 @@ func handleUpdateStampStyle(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 
 	var coverURL interface{}
 	if s, ok := coverPhotoID.(string); ok {
-		coverURL = s
+		coverURL = resolveMediaURL(c, ctx, tx, &s)
 	}
 	return map[string]interface{}{"slug": slug, "frame": newFrame, "cover_photo_url": coverURL}, nil
 }

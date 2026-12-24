@@ -23,13 +23,17 @@ package stampaapp
 
 import (
 	"context"
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
+	"fmt"
 	"log"
 	"strings"
 	"time"
 
 	"github.com/gofiber/fiber/v2"
 	"github.com/jackc/pgx/v5"
+	"golang.org/x/crypto/bcrypt"
 
 	apperrors "dev1002-api-center/core-api/internal/errors"
 	"dev1002-api-center/core-api/internal/workspaces"
@@ -73,6 +77,47 @@ func init() {
 			{Code: "STAMPA_ACCOUNT_LOCKED", HTTPStatus: 403, Message: "Tài khoản này đã bị khoá. Liên hệ hỗ trợ để biết thêm."},
 		},
 		Handler: handleLoginGoogle,
+	})
+
+	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+		AppCode: appCode, EndpointCode: "AUTH_REGISTER", HTTPMethod: "POST", RoutePath: "/auth/register",
+		Description: "Đăng ký tài khoản bằng username/email + mật khẩu, trả token luôn (issue stamppaapp#4, ưu tiên 1).",
+		AuthLevel:   "APP_SIGN",
+		RequestSchema: []workspaces.ParamSpec{
+			{Name: "username", In: "body", Type: "string", Required: true, MinLength: 3, MaxLength: 30},
+			{Name: "email", In: "body", Type: "string", Required: true, MaxLength: 254},
+			{Name: "password", In: "body", Type: "string", Required: true, MinLength: 8, MaxLength: 64},
+			{Name: "device_id", In: "body", Type: "string", Required: true, MinLength: 8, MaxLength: 64},
+			{Name: "platform", In: "body", Type: "string", Required: true, Enum: []string{"ios", "android"}},
+			{Name: "app_version", In: "body", Type: "string", Required: true, MaxLength: 30},
+			{Name: "locale", In: "body", Type: "string", Enum: []string{"vi", "en"}},
+		},
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "STAMPA_USERNAME_TAKEN", HTTPStatus: 409, Message: "Username đã có người dùng."},
+			{Code: "STAMPA_USERNAME_INVALID", HTTPStatus: 422, Message: "Username không hợp lệ."},
+			{Code: "STAMPA_EMAIL_TAKEN", HTTPStatus: 409, Message: "Email này đã được đăng ký."},
+		},
+		Handler: handleRegisterPassword,
+	})
+
+	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
+		AppCode: appCode, EndpointCode: "AUTH_LOGIN_PASSWORD", HTTPMethod: "POST", RoutePath: "/auth/login",
+		Description: "Đăng nhập bằng username hoặc email + mật khẩu (issue stamppaapp#4, ưu tiên 1).",
+		AuthLevel:   "APP_SIGN",
+		RequestSchema: []workspaces.ParamSpec{
+			{Name: "login", In: "body", Type: "string", Required: true, MinLength: 3, MaxLength: 254},
+			{Name: "password", In: "body", Type: "string", Required: true, MaxLength: 64},
+			{Name: "device_id", In: "body", Type: "string", Required: true, MinLength: 8, MaxLength: 64},
+			{Name: "platform", In: "body", Type: "string", Required: true, Enum: []string{"ios", "android"}},
+			{Name: "app_version", In: "body", Type: "string", Required: true, MaxLength: 30},
+			{Name: "locale", In: "body", Type: "string", Enum: []string{"vi", "en"}},
+		},
+		BusinessErrors: []workspaces.BusinessError{
+			{Code: "STAMPA_BAD_CREDENTIALS", HTTPStatus: 401, Message: "Sai tên đăng nhập hoặc mật khẩu."},
+			{Code: "STAMPA_LOGIN_LIMIT", HTTPStatus: 429, Message: "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau."},
+			{Code: "STAMPA_ACCOUNT_LOCKED", HTTPStatus: 403, Message: "Tài khoản này đã bị khoá. Liên hệ hỗ trợ để biết thêm."},
+		},
+		Handler: handleLoginPassword,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -355,19 +400,231 @@ func finishLogin(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, in finishLogi
 }
 
 func loadPublicSelf(c *fiber.Ctx, tx pgx.Tx, userID string) (map[string]interface{}, *apperrors.AppError) {
-	var displayName, avatarURL, email *string
+	var username, displayName, avatarURL, email *string
 	var authProviders []byte
 	var isPro bool
 	var createdAt time.Time
 	err := tx.QueryRow(c.Context(), `
-		SELECT display_name, NULL, email, auth_providers, is_pro, created_at FROM users WHERE id = $1`, userID).
-		Scan(&displayName, &avatarURL, &email, &authProviders, &isPro, &createdAt)
+		SELECT username, display_name, NULL, email, auth_providers, is_pro, created_at FROM users WHERE id = $1`, userID).
+		Scan(&username, &displayName, &avatarURL, &email, &authProviders, &isPro, &createdAt)
 	if err != nil {
 		return nil, apperrors.ErrInternal
 	}
 	return map[string]interface{}{
-		"user_id": userID, "display_name": displayName, "avatar_url": avatarURL, "email": email,
+		"user_id": userID, "username": username, "display_name": displayName, "avatar_url": avatarURL, "email": email,
 		"auth_providers": rawJSONOrEmptyArray(authProviders), "is_pro": isPro, "created_at": createdAt,
+	}, nil
+}
+
+// hashPassword/checkPassword: bcrypt chỉ nhận tối đa 72 byte đầu vào, trong khi giới hạn
+// 8-64 KÝ TỰ ở RequestSchema cho phép mật khẩu có dấu (vd. tiếng Việt, UTF-8 nhiều byte/ký tự)
+// vượt quá 72 byte — bcrypt.GenerateFromPassword sẽ lỗi "password length exceeds 72 bytes"
+// thay vì tự cắt. Băm trước bằng SHA-256 (hex, luôn đúng 64 byte ASCII) rồi mới đưa vào bcrypt
+// để giữ toàn bộ entropy của mật khẩu gốc mà không đụng giới hạn này.
+func hashPassword(password string) (string, error) {
+	sum := sha256.Sum256([]byte(password))
+	hash, err := bcrypt.GenerateFromPassword([]byte(hex.EncodeToString(sum[:])), bcrypt.DefaultCost)
+	return string(hash), err
+}
+
+func checkPassword(hash, password string) bool {
+	if hash == "" {
+		return false
+	}
+	sum := sha256.Sum256([]byte(password))
+	return bcrypt.CompareHashAndPassword([]byte(hash), []byte(hex.EncodeToString(sum[:]))) == nil
+}
+
+const (
+	loginFailLimit  = 5
+	loginFailWindow = 15 * time.Minute
+)
+
+// checkLoginRateLimit/recordLoginFailure/resetLoginRateLimit: đếm số lần đăng nhập sai theo
+// TÀI KHOẢN và theo IP (gateway.go:279 rollback transaction khi handler trả lỗi, nên bộ đếm
+// không thể nằm trong transaction của chính request đang lỗi — ghi ngoài transaction bằng
+// Redis, giống checkMFARateLimit ở kbookmark/mfa.go). Không có Redis cấu hình thì bỏ qua rate
+// limit (không chặn đăng nhập vì thiếu hạ tầng phụ), cùng quy ước với checkTelemetryRateLimit.
+func loginRateLimitKeys(c *fiber.Ctx, loginLower string) (acctKey, ipKey string) {
+	return fmt.Sprintf("rl:stampaapp:login:acct:%s", loginLower), fmt.Sprintf("rl:stampaapp:login:ip:%s", c.IP())
+}
+
+func checkLoginRateLimit(c *fiber.Ctx, loginLower string) *apperrors.AppError {
+	rdb := workspaces.Redis()
+	if rdb == nil {
+		return nil
+	}
+	acctKey, ipKey := loginRateLimitKeys(c, loginLower)
+	for _, key := range []string{acctKey, ipKey} {
+		count, err := rdb.Get(c.Context(), key).Int()
+		if err == nil && count >= loginFailLimit {
+			return apperrors.New(429, "STAMPA_LOGIN_LIMIT", "Bạn đã thử quá nhiều lần. Vui lòng thử lại sau.")
+		}
+	}
+	return nil
+}
+
+func recordLoginFailure(c *fiber.Ctx, loginLower string) {
+	rdb := workspaces.Redis()
+	if rdb == nil {
+		return
+	}
+	acctKey, ipKey := loginRateLimitKeys(c, loginLower)
+	for _, key := range []string{acctKey, ipKey} {
+		count, err := rdb.Incr(c.Context(), key).Result()
+		if err == nil && count == 1 {
+			rdb.Expire(c.Context(), key, loginFailWindow)
+		}
+	}
+}
+
+func resetLoginRateLimit(c *fiber.Ctx, loginLower string) {
+	rdb := workspaces.Redis()
+	if rdb == nil {
+		return
+	}
+	acctKey, ipKey := loginRateLimitKeys(c, loginLower)
+	rdb.Del(c.Context(), acctKey, ipKey)
+}
+
+func handleRegisterPassword(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
+	ctx := c.Context()
+	username := strings.TrimSpace(stringField(body, "username"))
+	usernameLower := lowerASCII(username)
+	email := strings.TrimSpace(stringField(body, "email"))
+	emailLower := strings.ToLower(email)
+	password := stringField(body, "password")
+	deviceID := stringField(body, "device_id")
+	platform := stringField(body, "platform")
+
+	if !usernameRegex.MatchString(usernameLower) {
+		return nil, apperrors.New(422, "STAMPA_USERNAME_INVALID", "Username không hợp lệ.")
+	}
+	if !emailRegex.MatchString(emailLower) {
+		return nil, apperrors.ErrInvalidParameters
+	}
+
+	var exists string
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE username_lower = $1`, usernameLower).Scan(&exists); err == nil {
+		return nil, apperrors.New(409, "STAMPA_USERNAME_TAKEN", "Username đã có người dùng.")
+	}
+	if err := tx.QueryRow(ctx, `SELECT id FROM users WHERE email_lower = $1`, emailLower).Scan(&exists); err == nil {
+		// Đăng ký bằng email đã có tài khoản khác -> STAMPA_EMAIL_TAKEN, KHÔNG tự gắn mật khẩu
+		// vào tài khoản đó (xem ghi chú kỹ thuật trong issue: khác với finishLogin, vốn CỐ Ý gộp
+		// theo email cho Apple/Google/OTP vì các provider đó đã tự xác minh quyền sở hữu email;
+		// đăng ký bằng mật khẩu thì chưa xác minh, nên không được gộp).
+		return nil, apperrors.New(409, "STAMPA_EMAIL_TAKEN", "Email này đã được đăng ký.")
+	}
+
+	passwordHash, err := hashPassword(password)
+	if err != nil {
+		return nil, apperrors.ErrInternal
+	}
+
+	var userID string
+	row := tx.QueryRow(ctx, `
+		INSERT INTO users (username, username_lower, email, email_lower, password_hash, display_name, auth_providers)
+		VALUES ($1,$2,$3,$4,$5,$1,'["password"]'::jsonb)
+		RETURNING id`, username, usernameLower, email, emailLower, passwordHash)
+	if err := row.Scan(&userID); err != nil {
+		if workspaces.IsUniqueViolation(err) {
+			return nil, apperrors.New(409, "STAMPA_USERNAME_TAKEN", "Username đã có người dùng.")
+		}
+		return nil, apperrors.ErrInternal
+	}
+	if _, err := tx.Exec(ctx, `INSERT INTO user_settings (user_id) VALUES ($1)`, userID); err != nil {
+		return nil, apperrors.ErrInternal
+	}
+	// provider_uid dùng lại userID (cột VARCHAR) — truyền 2 tham số RIÊNG thay vì dùng lại $1 cho
+	// cả cột UUID (user_id) lẫn cột VARCHAR (provider_uid): Postgres suy kiểu theo CỘT ĐẦU TIÊN
+	// dùng tham số đó, dùng lại $1 ở đây gây lỗi "inconsistent types... uuid versus character
+	// varying" (cùng dạng bug đã gặp và sửa ở FOLLOW_USER/notifications — xem social.go).
+	if _, err := tx.Exec(ctx, `
+		INSERT INTO auth_identities (user_id, provider, provider_uid, email) VALUES ($1,'password',$2,$3)`,
+		userID, userID, email); err != nil {
+		return nil, apperrors.ErrInternal
+	}
+
+	if deviceID != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO devices (user_id, device_id, platform, last_seen_at) VALUES ($1,$2,NULLIF($3,''),NOW())
+			ON CONFLICT (device_id) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, last_seen_at = NOW()`,
+			userID, deviceID, platform); err != nil {
+			return nil, apperrors.ErrInternal
+		}
+	}
+
+	accessToken, refreshToken, aerr := issueTokenPair(c, tx, app.AppSecret, userID, deviceID)
+	if aerr != nil {
+		return nil, aerr
+	}
+	user, aerr := loadPublicSelf(c, tx, userID)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return map[string]interface{}{
+		"access_token": accessToken, "access_expires_in": int(accessTokenTTL.Seconds()),
+		"refresh_token": refreshToken, "refresh_expires_in": int(refreshTokenTTL.Seconds()),
+		"is_new_user": true, "user": user,
+	}, nil
+}
+
+func handleLoginPassword(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
+	ctx := c.Context()
+	login := strings.TrimSpace(stringField(body, "login"))
+	loginLower := strings.ToLower(login)
+	password := stringField(body, "password")
+	deviceID := stringField(body, "device_id")
+	platform := stringField(body, "platform")
+
+	if aerr := checkLoginRateLimit(c, loginLower); aerr != nil {
+		return nil, aerr
+	}
+
+	var userID, passwordHash, status string
+	var lockedAt *time.Time
+	err := tx.QueryRow(ctx, `
+		SELECT id, COALESCE(password_hash,''), status, locked_at FROM users
+		WHERE username_lower = $1 OR email_lower = $1`, loginLower).
+		Scan(&userID, &passwordHash, &status, &lockedAt)
+	if err != nil || !checkPassword(passwordHash, password) {
+		// Cùng 1 lỗi cho "không có tài khoản", "sai mật khẩu" lẫn "tài khoản chưa đặt mật khẩu
+		// (chỉ đăng nhập Apple/Google/OTP)" — không để lộ trường hợp nào đang đúng.
+		recordLoginFailure(c, loginLower)
+		return nil, apperrors.New(401, "STAMPA_BAD_CREDENTIALS", "Sai tên đăng nhập hoặc mật khẩu.")
+	}
+	if lockedAt != nil {
+		return nil, apperrors.New(403, "STAMPA_ACCOUNT_LOCKED", "Tài khoản này đã bị khoá. Liên hệ hỗ trợ để biết thêm.")
+	}
+	resetLoginRateLimit(c, loginLower)
+
+	if status == "pending_delete" {
+		// Đăng nhập lại trong 30 ngày = huỷ xoá, giống finishLogin.
+		if _, err := tx.Exec(ctx, `UPDATE users SET status = 'active', delete_after = NULL WHERE id = $1`, userID); err != nil {
+			return nil, apperrors.ErrInternal
+		}
+	}
+	if deviceID != "" {
+		if _, err := tx.Exec(ctx, `
+			INSERT INTO devices (user_id, device_id, platform, last_seen_at) VALUES ($1,$2,NULLIF($3,''),NOW())
+			ON CONFLICT (device_id) DO UPDATE SET user_id = EXCLUDED.user_id, platform = EXCLUDED.platform, last_seen_at = NOW()`,
+			userID, deviceID, platform); err != nil {
+			return nil, apperrors.ErrInternal
+		}
+	}
+
+	accessToken, refreshToken, aerr := issueTokenPair(c, tx, app.AppSecret, userID, deviceID)
+	if aerr != nil {
+		return nil, aerr
+	}
+	user, aerr := loadPublicSelf(c, tx, userID)
+	if aerr != nil {
+		return nil, aerr
+	}
+	return map[string]interface{}{
+		"access_token": accessToken, "access_expires_in": int(accessTokenTTL.Seconds()),
+		"refresh_token": refreshToken, "refresh_expires_in": int(refreshTokenTTL.Seconds()),
+		"is_new_user": false, "user": user,
 	}, nil
 }
 

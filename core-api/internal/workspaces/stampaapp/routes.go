@@ -66,6 +66,7 @@ func init() {
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS delete_reason VARCHAR(300);
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS followers_count INT NOT NULL DEFAULT 0;
 		ALTER TABLE users ADD COLUMN IF NOT EXISTS following_count INT NOT NULL DEFAULT 0;
+		ALTER TABLE users ADD COLUMN IF NOT EXISTS password_hash VARCHAR(255);
 		ALTER TABLE users DROP CONSTRAINT IF EXISTS users_status_check;
 		ALTER TABLE users ADD CONSTRAINT users_status_check CHECK (status IN ('active','pending_delete'));
 		CREATE UNIQUE INDEX IF NOT EXISTS users_username_lower_key ON users (username_lower) WHERE username_lower IS NOT NULL;
@@ -82,7 +83,7 @@ func init() {
 		CREATE TABLE IF NOT EXISTS auth_identities (
 			id           UUID PRIMARY KEY DEFAULT gen_random_uuid(),
 			user_id      UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
-			provider     VARCHAR(10) NOT NULL CHECK (provider IN ('apple','google','email')),
+			provider     VARCHAR(10) NOT NULL CHECK (provider IN ('apple','google','email','password')),
 			provider_uid VARCHAR(255) NOT NULL,
 			email        VARCHAR(254),
 			apple_refresh_token VARCHAR(2000),
@@ -90,6 +91,11 @@ func init() {
 			UNIQUE (provider, provider_uid)
 		);
 		CREATE INDEX IF NOT EXISTS idx_auth_identities_user ON auth_identities(user_id);
+		-- Bảng có thể đã tồn tại từ trước với CHECK cũ chỉ cho apple/google/email — nới thêm
+		-- 'password' cho AUTH_REGISTER/AUTH_LOGIN_PASSWORD (issue stamppaapp#4, comment đăng ký
+		-- tài khoản thường). CREATE TABLE IF NOT EXISTS ở trên không tự sửa CHECK của bảng cũ.
+		ALTER TABLE auth_identities DROP CONSTRAINT IF EXISTS auth_identities_provider_check;
+		ALTER TABLE auth_identities ADD CONSTRAINT auth_identities_provider_check CHECK (provider IN ('apple','google','email','password'));
 
 		CREATE TABLE IF NOT EXISTS otp_requests (
 			id         BIGSERIAL PRIMARY KEY,
