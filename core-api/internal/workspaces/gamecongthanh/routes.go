@@ -23,7 +23,30 @@ const (
 	maxBattleInputBytes    = 16 * 1024
 	battleRateLimitPerHour = 30
 	identityTokenItem      = "identity_token"
+
+	// --- Batch 2 (PvP) — hằng số từ src/data/pvp.json của repo FE (PVP), KHÔNG admin-editable
+	// ở batch này (order doc không yêu cầu).
+	pvpLootShare             = 0.2
+	pvpCarryPerSoldier       = 40
+	pvpTrophyWinBase         = 20
+	pvpTrophyWinMin          = 5
+	pvpTrophyWinMax          = 40
+	pvpTrophyGapDivisor      = 20
+	pvpTrophyLoss            = 10
+	pvpLoserShieldMs         = 4 * 60 * 60 * 1000
+	pvpSameTargetCooldownMs  = 30 * 60 * 1000
+	pvpScoutsPerHour         = 10
+	pvpAttacksPerHour        = 6
+	pvpRivalsShown           = 8
+	pvpLeaderboardSize       = 50
+	pvpMaxSquadUnits         = battlesimMaxUnits // = battlesim.MaxUnits, tổng quân 1 lần xuất chinh
+	anticheatConfigKey       = "put_city_anticheat"
+	anticheatFastestTrainSec = 20 // militia, src/data/units.json — cận trên cho phép luyện quân nhanh nhất
 )
+
+// battlesimMaxUnits lặp lại battlesim.MaxUnits (const, không import được làm hằng số package
+// khác) — xem pvp.go kiểm tra lại bằng battlesim.Validate trước khi mô phỏng thật.
+const battlesimMaxUnits = 600
 
 var (
 	usernameRegex = regexp.MustCompile(`^[a-zA-Z0-9_]{3,20}$`)
@@ -35,6 +58,35 @@ var (
 var (
 	emblemEnum = []string{"sun", "moon", "star", "sword", "lotus", "mountain", "wave", "drum"}
 	flagEnum   = []string{"crimson", "amber", "jade", "azure", "violet", "moss", "rose", "ivory"}
+)
+
+// unitIDs: đúng thứ tự UNIT_IDS của src/data/units.json (repo FE) — dùng để duyệt army.units/
+// army.levels trong state JSONB theo thứ tự ổn định (PvP: armySquads, exposedCivilians...).
+var unitIDs = []string{"militia", "spearman", "archer", "shield", "cavalry", "siege_tower", "cannon"}
+
+// wallCoverByLevel: cover của src/data/walls.json theo cấp tường (1-4) — tỉ lệ cung thủ công
+// thành còn bắn trúng qua tường (càng thấp tường càng tốt).
+var wallCoverByLevel = []float64{0.5, 0.42, 0.34, 0.26}
+
+// houseCapacityByLevel/storehouseCapMultiplierByLevel/resourceBaseCap: lặp lại src/data/
+// buildings.json (house/storehouse) và src/data/resources.json của repo FE — PHẢI sửa theo nếu
+// các file đó đổi (giống cách battlesim/units.json phải khớp src/data/units.json).
+var (
+	houseCapacityByLevel           = []int{5, 8, 12}
+	storehouseCapMultiplierByLevel = []int{2, 4, 8}
+	resourceBaseCap                = map[string]int64{"food": 500, "wood": 300, "stone": 300}
+)
+
+// buildingMaxCount/buildingMaxLevel: mục C (anti-cheat PUT_CITY, tắt mặc định) — số công trình
+// tối đa mỗi loại (buildings.json "max") và cấp tối đa chung cho mọi công trình (3, theo order
+// doc batch 2 mục A "Cấp công trình ... vượt mức tối đa (3, 4, 3)").
+var buildingMaxCount = map[string]int{"leader_hall": 1, "house": 8, "barracks": 1, "storehouse": 1, "stable": 1, "workshop": 1}
+
+const (
+	buildingMaxLevel = 3
+	wallMaxLevel     = 4
+	unitMaxLevel     = 3
+	landMax          = 4
 )
 
 func init() {
@@ -163,6 +215,51 @@ func init() {
 		ALTER TABLE battles ADD COLUMN IF NOT EXISTS accepted BOOLEAN;
 		ALTER TABLE battles ADD COLUMN IF NOT EXISTS server_winner VARCHAR(10);
 		ALTER TABLE battles ADD COLUMN IF NOT EXISTS server_ticks INT;
+
+		-- Batch 2 (PvP). trophies/shield_until_ms/power trở thành cột riêng server giữ (như
+		-- wallets.kim_ngan) thay vì suy ra lại mỗi lần: ATTACK_PLAYER phải SỬA khiên (kết thúc
+		-- sớm cho người đánh, cấp 4h cho người thua) chứ không còn là hằng số created_at_ms+24h;
+		-- power dùng để LIST_RIVALS tìm nhanh người có lực lượng gần nhau bằng SQL (ORDER BY
+		-- abs(power-x)) thay vì phải parse state JSONB của mọi người chơi. Thành đã tồn tại từ
+		-- batch 1 được backfill shield_until_ms = created_at_ms + 24h (giữ nguyên hành vi cũ)
+		-- trước khi ép NOT NULL.
+		ALTER TABLE cities ADD COLUMN IF NOT EXISTS trophies BIGINT NOT NULL DEFAULT 0;
+		ALTER TABLE cities ADD COLUMN IF NOT EXISTS shield_until_ms BIGINT;
+		ALTER TABLE cities ADD COLUMN IF NOT EXISTS power BIGINT NOT NULL DEFAULT 0;
+		ALTER TABLE cities ADD COLUMN IF NOT EXISTS trophies_updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW();
+		UPDATE cities SET shield_until_ms = created_at_ms + 86400000 WHERE shield_until_ms IS NULL;
+		ALTER TABLE cities ALTER COLUMN shield_until_ms SET NOT NULL;
+		CREATE INDEX IF NOT EXISTS idx_cities_power ON cities(power);
+		CREATE INDEX IF NOT EXISTS idx_cities_trophies_rank ON cities(trophies DESC, trophies_updated_at ASC);
+
+		-- pvp_reports: một dòng cho MỖI BÊN của một trận PvP (role attack/defence). Vừa là
+		-- nhật ký trả về GET_RANKING.reports, vừa dùng đếm giới hạn 6 trận/giờ và khoá 30 phút/
+		-- mục tiêu của CHÍNH người đánh (role='attack').
+		CREATE TABLE IF NOT EXISTS pvp_reports (
+			id             UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			user_id        UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			rival_id       UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			role           VARCHAR(10) NOT NULL CHECK (role IN ('attack','defence')),
+			rival_name     VARCHAR(24) NOT NULL,
+			won            BOOLEAN NOT NULL,
+			lost           JSONB NOT NULL,
+			enemy_killed   INT NOT NULL,
+			enemy_total    INT NOT NULL,
+			loot           JSONB NOT NULL,
+			trophies_delta INT NOT NULL,
+			created_at     TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS idx_pvp_reports_user_created ON pvp_reports(user_id, created_at DESC);
+		CREATE INDEX IF NOT EXISTS idx_pvp_reports_attack_cooldown ON pvp_reports(user_id, rival_id, created_at DESC) WHERE role = 'attack';
+
+		-- pvp_scout_log: chỉ dùng đếm giới hạn 10 lần do thám/giờ/người chơi.
+		CREATE TABLE IF NOT EXISTS pvp_scout_log (
+			id         UUID PRIMARY KEY DEFAULT gen_random_uuid(),
+			user_id    UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			target_id  UUID NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+			created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+		);
+		CREATE INDEX IF NOT EXISTS idx_pvp_scout_log_user_created ON pvp_scout_log(user_id, created_at DESC);
 	`)
 }
 

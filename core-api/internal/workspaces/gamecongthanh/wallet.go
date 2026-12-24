@@ -21,9 +21,13 @@ func init() {
 			"kim_ngan": 150, "pending_grants": []interface{}{
 				map[string]interface{}{"id": "uuid", "kim_ngan": 100, "reason": "Nạp lần đầu", "source": "topup", "created_at": "2026-12-24T16:00:00Z"},
 			},
+			"inventory": map[string]interface{}{"identity_token": 1},
 		},
-		Changelog: []workspaces.ChangelogEntry{{Version: "1.0.0", Date: "2026-12-24", Note: "Khởi tạo lấy ví."}},
-		Handler:   handleGetWallet,
+		Changelog: []workspaces.ChangelogEntry{
+			{Version: "1.0.0", Date: "2026-12-24", Note: "Khởi tạo lấy ví."},
+			{Version: "1.1.0", Date: "2026-12-24", Note: "Thêm inventory (batch 2) để game hiện đúng số identity_token sau khi đăng nhập ở máy khác."},
+		},
+		Handler: handleGetWallet,
 	})
 
 	workspaces.RegisterEndpoint(workspaces.EndpointSpec{
@@ -73,7 +77,22 @@ func handleGetWallet(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *works
 			"id": id, "kim_ngan": grantKimNgan, "reason": reason, "source": source, "created_at": createdAt,
 		})
 	}
-	return map[string]interface{}{"kim_ngan": kimNgan, "pending_grants": pending}, nil
+	invRows, err := tx.Query(c.Context(), `SELECT item, qty FROM premium_inventory WHERE user_id = $1 AND qty > 0`, userID)
+	if err != nil {
+		return nil, apperrors.ErrInternal
+	}
+	defer invRows.Close()
+	inventory := map[string]interface{}{}
+	for invRows.Next() {
+		var item string
+		var qty int
+		if err := invRows.Scan(&item, &qty); err != nil {
+			return nil, apperrors.ErrInternal
+		}
+		inventory[item] = qty
+	}
+
+	return map[string]interface{}{"kim_ngan": kimNgan, "pending_grants": pending, "inventory": inventory}, nil
 }
 
 func handleClaimGrant(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {

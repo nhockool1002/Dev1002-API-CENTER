@@ -24,12 +24,15 @@ func TestIsSupportedStateVersion(t *testing.T) {
 }
 
 // TestApplyServerTruthOverwritesClientValues khoá đúng quy tắc server-authoritative: kimNgan/
-// shieldUntil/createdAt/grants PHẢI luôn bị ghi đè, bất kể client gửi gì lên trong state.
+// shieldUntil/createdAt/trophies/grants PHẢI luôn bị ghi đè, bất kể client gửi gì lên trong
+// state. shieldUntil/trophies (batch 2, PvP) là cột riêng trên cities — caller (GET_CITY/
+// PUT_CITY/ATTACK_PLAYER) tự gán vào truth trước khi gọi applyServerTruth, xem city.go.
 func TestApplyServerTruthOverwritesClientValues(t *testing.T) {
 	state := map[string]interface{}{
 		"kimNgan":        float64(999999), // client cố gắng tự gán kim ngân
 		"shieldUntil":    float64(0),
 		"createdAt":      float64(0),
+		"trophies":       float64(999999), // client cố gắng tự gán cúp
 		"grants":         []interface{}{"fake_grant_id"},
 		"identityLocked": false,
 	}
@@ -37,6 +40,8 @@ func TestApplyServerTruthOverwritesClientValues(t *testing.T) {
 		kimNgan:         42,
 		createdAtMs:     1000,
 		claimedGrantIDs: []string{"real-grant-1"},
+		trophies:        7,
+		shieldUntilMs:   1000 + newbieShieldMs,
 	}
 	applyServerTruth(state, truth)
 
@@ -48,7 +53,10 @@ func TestApplyServerTruthOverwritesClientValues(t *testing.T) {
 	}
 	wantShield := int64(1000 + newbieShieldMs)
 	if state["shieldUntil"] != wantShield {
-		t.Errorf("shieldUntil not derived from server createdAtMs: got %v, want %v", state["shieldUntil"], wantShield)
+		t.Errorf("shieldUntil not set from truth.shieldUntilMs: got %v, want %v", state["shieldUntil"], wantShield)
+	}
+	if state["trophies"] != int64(7) {
+		t.Errorf("trophies not overwritten by server truth: got %v, want 7", state["trophies"])
 	}
 	grants, ok := state["grants"].([]string)
 	if !ok || len(grants) != 1 || grants[0] != "real-grant-1" {

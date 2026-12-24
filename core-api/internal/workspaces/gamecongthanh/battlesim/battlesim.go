@@ -132,6 +132,31 @@ func (r *mulberry32) next() float64 {
 func isEngine(kind string) bool { return kind == "tower" || kind == "cannon" }
 func isFoot(kind string) bool   { return kind == "infantry" || kind == "cavalry" }
 
+// IsEngine: true cho khí cụ (tower/cannon) — dùng ngoài gói này (PvP) để loại khí cụ khỏi
+// "còn lính không phải khí cụ" mà KHÔNG lặp lại danh sách kind ở nơi khác.
+func IsEngine(kind string) bool { return isEngine(kind) }
+
+// UnitStats trả hp/attack của một binh chủng ở một cấp luyện, đúng công thức muster() dùng khi
+// mô phỏng — dùng để tính power (PvP: squadPower/cityPower), KHÔNG dùng trong Simulate (Simulate
+// tự tính nội bộ, giữ nguyên hàm riêng để không ảnh hưởng tính TẤT ĐỊNH của mô phỏng).
+func UnitStats(unit string, level int) (hp, attack float64, ok bool) {
+	def, exists := catalog.Units[unit]
+	if !exists {
+		return 0, 0, false
+	}
+	k := 1 + float64(catalog.StatPerLevel*float64(level-1))
+	return jsRound(float64(def.HP * k)), jsRound(float64(float64(def.Attack*k)*10)) / 10, true
+}
+
+// UnitKind trả "kind" (infantry/ranged/cavalry/tower/cannon) của một mã binh chủng.
+func UnitKind(unit string) (kind string, ok bool) {
+	def, exists := catalog.Units[unit]
+	if !exists {
+		return "", false
+	}
+	return def.Kind, true
+}
+
 // Validate kiểm tra input trước khi mô phỏng.
 func Validate(in Input) error {
 	total := 0

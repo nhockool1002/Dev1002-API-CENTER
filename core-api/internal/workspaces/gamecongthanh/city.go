@@ -69,7 +69,9 @@ func init() {
 }
 
 // cityTruth gom mọi trường server-authoritative phải ghi đè lên state client gửi/nhận —
-// xem applyServerTruth.
+// xem applyServerTruth. trophies/shieldUntilMs KHÔNG được loadCityTruth tự truy vấn (đã có sẵn
+// trên chính dòng cities người gọi vừa đọc) — caller tự gán sau khi gọi, xem GET_CITY/PUT_CITY
+// và ATTACK_PLAYER (pvp.go, nơi khiên/cúp thay đổi do trận đánh).
 type cityTruth struct {
 	kimNgan         int64
 	hasIdentity     bool
@@ -79,6 +81,8 @@ type cityTruth struct {
 	identityLocked  bool
 	createdAtMs     int64
 	claimedGrantIDs []string
+	trophies        int64
+	shieldUntilMs   int64
 }
 
 func loadCityTruth(c *fiber.Ctx, tx pgx.Tx, userID string, createdAtMs int64) (*cityTruth, *apperrors.AppError) {
@@ -120,11 +124,13 @@ func loadCityTruth(c *fiber.Ctx, tx pgx.Tx, userID string, createdAtMs int64) (*
 // applyServerTruth ghi đè các trường server-authoritative của state TRƯỚC khi trả về (GET_CITY)
 // hoặc trước khi persist (PUT_CITY) — colours/identityLocked chỉ bị ghi đè khi đã có identities
 // (SET_IDENTITY từng được gọi); chưa có thì giữ nguyên giá trị client gửi vì chưa có "sự thật"
-// nào từ máy chủ để áp đặt.
+// nào từ máy chủ để áp đặt. trophies/shieldUntil (batch 2, PvP) là cột riêng trên cities (không
+// còn suy ra cố định từ createdAtMs+24h — ATTACK_PLAYER có thể kết thúc sớm/cấp thêm khiên).
 func applyServerTruth(state map[string]interface{}, truth *cityTruth) {
 	state["kimNgan"] = truth.kimNgan
-	state["shieldUntil"] = truth.createdAtMs + newbieShieldMs
+	state["shieldUntil"] = truth.shieldUntilMs
 	state["createdAt"] = truth.createdAtMs
+	state["trophies"] = truth.trophies
 	grants := truth.claimedGrantIDs
 	if grants == nil {
 		grants = []string{}
@@ -141,10 +147,10 @@ func handleGetCity(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspa
 
 	var revision int
 	var stateRaw []byte
-	var createdAtMs int64
+	var createdAtMs, trophies, shieldUntilMs int64
 	var updatedAt interface{}
-	err := tx.QueryRow(c.Context(), `SELECT revision, state, created_at_ms, updated_at FROM cities WHERE user_id = $1`, userID).
-		Scan(&revision, &stateRaw, &createdAtMs, &updatedAt)
+	err := tx.QueryRow(c.Context(), `SELECT revision, state, created_at_ms, updated_at, trophies, shield_until_ms FROM cities WHERE user_id = $1`, userID).
+		Scan(&revision, &stateRaw, &createdAtMs, &updatedAt, &trophies, &shieldUntilMs)
 	if err != nil {
 		if err == pgx.ErrNoRows {
 			return map[string]interface{}{"city": nil}, nil
@@ -160,6 +166,7 @@ func handleGetCity(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspa
 	if aerr != nil {
 		return nil, aerr
 	}
+	truth.trophies, truth.shieldUntilMs = trophies, shieldUntilMs
 	applyServerTruth(state, truth)
 
 	return map[string]interface{}{"city": map[string]interface{}{
@@ -179,32 +186,42 @@ func handlePutCity(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspa
 	}
 
 	var storedRevision int
-	var storedCreatedAtMs int64
-	err := tx.QueryRow(c.Context(), `SELECT revision, created_at_ms FROM cities WHERE user_id = $1 FOR UPDATE`, userID).
-		Scan(&storedRevision, &storedCreatedAtMs)
+	var storedCreatedAtMs, storedTrophies, storedShieldUntilMs int64
+	var storedStateRaw []byte
+	var storedUpdatedAt time.Time
+	err := tx.QueryRow(c.Context(),
+		`SELECT revision, created_at_ms, trophies, shield_until_ms, state, updated_at FROM cities WHERE user_id = $1 FOR UPDATE`, userID).
+		Scan(&storedRevision, &storedCreatedAtMs, &storedTrophies, &storedShieldUntilMs, &storedStateRaw, &storedUpdatedAt)
 	cityExists := err == nil
 	if err != nil && err != pgx.ErrNoRows {
 		return nil, apperrors.ErrInternal
 	}
 
-	var createdAtMs int64
+	var createdAtMs, trophies, shieldUntilMs int64
 	if cityExists {
 		if baseRevision != storedRevision {
 			return nil, apperrors.New(409, "CITADEL_CITY_CONFLICT", "Thành đã được cập nhật ở thiết bị khác. Vui lòng tải lại.")
 		}
-		createdAtMs = storedCreatedAtMs
+		createdAtMs, trophies, shieldUntilMs = storedCreatedAtMs, storedTrophies, storedShieldUntilMs
+		if aerr := checkAnticheat(c, tx, userID, storedStateRaw, state, storedUpdatedAt); aerr != nil {
+			return nil, aerr
+		}
 	} else {
 		if baseRevision != 0 {
 			return nil, apperrors.New(409, "CITADEL_CITY_CONFLICT", "Thành đã được cập nhật ở thiết bị khác. Vui lòng tải lại.")
 		}
 		createdAtMs = time.Now().UnixMilli()
+		trophies = 0
+		shieldUntilMs = createdAtMs + newbieShieldMs
 	}
 
 	truth, aerr := loadCityTruth(c, tx, userID, createdAtMs)
 	if aerr != nil {
 		return nil, aerr
 	}
+	truth.trophies, truth.shieldUntilMs = trophies, shieldUntilMs
 	applyServerTruth(state, truth)
+	power := cityPower(state)
 
 	stateJSON, err := json.Marshal(state)
 	if err != nil {
@@ -218,16 +235,16 @@ func handlePutCity(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspa
 	var updatedAt interface{}
 	if cityExists {
 		row := tx.QueryRow(c.Context(), `
-			UPDATE cities SET state = $1, revision = revision + 1, updated_at = NOW()
+			UPDATE cities SET state = $1, revision = revision + 1, power = $4, updated_at = NOW()
 			WHERE user_id = $2 AND revision = $3 RETURNING revision, updated_at`,
-			stateJSON, userID, baseRevision)
+			stateJSON, userID, baseRevision, power)
 		if err := row.Scan(&newRevision, &updatedAt); err != nil {
 			return nil, apperrors.New(409, "CITADEL_CITY_CONFLICT", "Thành đã được cập nhật ở thiết bị khác. Vui lòng tải lại.")
 		}
 	} else {
 		row := tx.QueryRow(c.Context(), `
-			INSERT INTO cities (user_id, revision, state, created_at_ms) VALUES ($1, 1, $2, $3)
-			RETURNING revision, updated_at`, userID, stateJSON, createdAtMs)
+			INSERT INTO cities (user_id, revision, state, created_at_ms, shield_until_ms, power) VALUES ($1, 1, $2, $3, $4, $5)
+			RETURNING revision, updated_at`, userID, stateJSON, createdAtMs, shieldUntilMs, power)
 		if err := row.Scan(&newRevision, &updatedAt); err != nil {
 			return nil, apperrors.ErrInternal
 		}
