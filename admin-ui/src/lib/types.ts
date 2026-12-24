@@ -336,3 +336,37 @@ export interface LicenseSubscriptionsResult {
   page: number;
   limit: number;
 }
+
+// "Quản trị" (CMS) riêng cho app gamecongthanh (internal/admin/gamecongthanh.go) — API 14
+// ADMIN_GRANT_KIM_NGAN: tìm người chơi, xem số dư + lịch sử quà, cấp quà Kim Ngân.
+export interface GameCongThanhPlayer {
+  id: string;
+  username: string;
+  email: string;
+  display_name: string;
+  status: "active" | "locked";
+  created_at: string;
+  kim_ngan: number;
+}
+
+export interface GameCongThanhPlayersResult {
+  players: GameCongThanhPlayer[];
+  total: number;
+  page: number;
+  limit: number;
+}
+
+export interface GameCongThanhGrant {
+  id: string;
+  kim_ngan: number;
+  reason: string;
+  source: "topup" | "event" | "admin";
+  status: "pending" | "claimed";
+  created_at: string;
+  claimed_at: string | null;
+}
+
+export interface GameCongThanhPlayerDetail {
+  kim_ngan: number;
+  grants: GameCongThanhGrant[];
+}

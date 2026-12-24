@@ -119,4 +119,13 @@ func (h *Handlers) RegisterRoutes(router fiber.Router, issuer *adminauth.Issuer)
 	moto.Get("/events", h.ListMotobrawlEvents)
 	moto.Put("/events", dataWrite, h.UpsertMotobrawlEvent)
 	moto.Post("/mail", dataWrite, h.SendMotobrawlMail)
+
+	// "Quản trị" (CMS) riêng cho app gamecongthanh (xem gamecongthanh.go) — API 14
+	// ADMIN_GRANT_KIM_NGAN: tìm người chơi, xem số dư + lịch sử quà, cấp quà Kim Ngân.
+	// CHỈ nằm ở control-plane (không qua Gateway /api/v1/gamecongthanh/...) đúng yêu cầu
+	// "CMS-only — never called from the game client" của Order Format.
+	gct := authed.Group("/apps/:app_code/gamecongthanh", mw.RequireAppScope())
+	gct.Get("/players", h.ListGameCongThanhPlayers)
+	gct.Get("/players/detail", h.GetGameCongThanhPlayerDetail)
+	gct.Post("/players/grant", dataWrite, h.GrantGameCongThanhKimNgan)
 }

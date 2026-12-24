@@ -148,7 +148,7 @@ export default function Apps() {
                     <Link to={`/apps/${a.app_code}/license`} className="text-brand-600 hover:underline">
                       Giấy phép
                     </Link>
-                    {a.app_code === "motobrawl" && (
+                    {(a.app_code === "motobrawl" || a.app_code === "gamecongthanh") && (
                       <Link to={`/apps/${a.app_code}/manage`} className="text-brand-600 hover:underline">
                         Quản trị
                       </Link>

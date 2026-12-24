@@ -11,6 +11,7 @@ import DataBrowser from "./pages/DataBrowser";
 import Endpoints from "./pages/Endpoints";
 import Login from "./pages/Login";
 import Logs from "./pages/Logs";
+import ManageGameCongThanh from "./pages/ManageGameCongThanh";
 import ManageMotobrawl from "./pages/ManageMotobrawl";
 import Security from "./pages/Security";
 import Simulator from "./pages/Simulator";
@@ -62,6 +63,7 @@ export default function App() {
             <Route path="/apps/:appCode/data" element={<DataBrowser />} />
             <Route path="/apps/:appCode/license" element={<LicensePanel />} />
             <Route path="/apps/:appCode/manage" element={<ManageMotobrawl />} />
+            <Route path="/apps/gamecongthanh/manage" element={<ManageGameCongThanh />} />
             <Route path="/tools/simulator" element={<Simulator />} />
             <Route path="/logs" element={<Logs />} />
             <Route path="/settings/storage" element={<Storage />} />
