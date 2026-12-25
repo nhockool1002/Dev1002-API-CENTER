@@ -77,9 +77,9 @@ func handleGetAppConfig(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 
 // defaultAppConfigJSON: giá trị placeholder cho DEV — min_app_version/legal links là mẫu, đội
 // dev cần điền giá trị thật qua Admin Dashboard > Data Browser > app_configs trước khi lên
-// Production. map_styles/map_attribution KHÔNG còn là placeholder giả — PM đã chốt dùng
-// OpenFreeMap tạm thời cho tới khi #8 mục 2 (tự lưu dữ liệu bản đồ trên R2) xong (issue
-// stamppaapp#7/#8); mapbox://... cũ bị MapLibre từ chối vì không phải URL https thật.
+// Production. map_styles/map_attribution: #8 mục 2 (tự lưu dữ liệu bản đồ trên R2, qua
+// stampa-maps.nhutnm.id.vn) đã xong — Frontend đã verify Range/CORS/cache và nội dung style
+// mới (issue stamppaapp#9), nên chuyển hẳn từ OpenFreeMap sang Protomaps tự host.
 var defaultAppConfigJSON = []byte(`{
 	"min_app_version": "1.0.0",
 	"latest_app_version": "1.0.0",
@@ -88,8 +88,8 @@ var defaultAppConfigJSON = []byte(`{
 		"community_feed": true, "group_trip": false, "badges": false,
 		"exif_import": false, "pro": false, "world_scope": true
 	},
-	"map_styles": {"dark": "https://tiles.openfreemap.org/styles/dark", "light": "https://tiles.openfreemap.org/styles/positron"},
-	"map_attribution": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
+	"map_styles": {"dark": "https://stampa-maps.nhutnm.id.vn/styles/v1/dark.json", "light": "https://stampa-maps.nhutnm.id.vn/styles/v1/light.json"},
+	"map_attribution": "Protomaps © OpenStreetMap",
 	"stamp_cdn_base": "https://cdn.stampa.app/stamps/",
 	"legal": {
 		"terms_url": "https://stampa.app/terms", "privacy_url": "https://stampa.app/privacy",
