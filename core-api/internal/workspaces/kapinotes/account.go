@@ -62,7 +62,7 @@ func handleAccountDelete(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *w
 		return nil, apperrors.New(401, "KAPINOTES_ACCOUNT_001", "Mật khẩu không đúng.")
 	}
 
-	set, err := workspaces.Storage().Load(c.Context())
+	set, err := workspaces.Storage().LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.New(503, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ.")
 	}

@@ -172,7 +172,7 @@ func timeOrNil(p *time.Time) interface{} {
 
 // publicOrPresignedURL trả URL công khai lâu dài (nếu đã cấu hình public_base_url cho R2
 // bucket) hoặc URL tải tạm thời (presigned GET, 1h) khi chưa cấu hình domain công khai.
-func publicOrPresignedURL(ctx context.Context, key string) (string, error) {
+func publicOrPresignedURL(ctx context.Context, tx pgx.Tx, key string) (string, error) {
 	if key == "" {
 		return "", nil
 	}
@@ -180,7 +180,7 @@ func publicOrPresignedURL(ctx context.Context, key string) (string, error) {
 	if store == nil {
 		return "", nil
 	}
-	set, err := store.Load(ctx)
+	set, err := store.LoadTx(ctx, tx)
 	if err != nil {
 		return "", nil
 	}
@@ -193,8 +193,8 @@ func publicOrPresignedURL(ctx context.Context, key string) (string, error) {
 // documentSearchItem gắn kèm category/subject (tên hiển thị, lấy qua JOIN taxonomy_nodes trong
 // handleSearchDocuments) bên cạnh category_id/subject_id — frontend cần cả 2 để vừa hiển thị vừa
 // gom nhóm theo taxonomy (xem bug report "SEARCH_DOCUMENTS thiếu dữ liệu phân loại").
-func documentSearchItem(c *fiber.Ctx, d *documentRecord, categoryName, subjectName *string) map[string]interface{} {
-	coverURL, _ := publicOrPresignedURL(c.Context(), strOrNilString(d.coverImageR2Key))
+func documentSearchItem(c *fiber.Ctx, tx pgx.Tx, d *documentRecord, categoryName, subjectName *string) map[string]interface{} {
+	coverURL, _ := publicOrPresignedURL(c.Context(), tx, strOrNilString(d.coverImageR2Key))
 	return map[string]interface{}{
 		"id": d.id, "slug": d.slug, "title": d.title, "description": d.description, "has_answer": d.hasAnswer,
 		"download_count": d.downloadCount, "rating_avg": d.ratingAvg, "cover_image_url": nullableString(coverURL),
@@ -251,8 +251,8 @@ func nullableString(s string) interface{} {
 	return s
 }
 
-func documentDetailItem(c *fiber.Ctx, d *documentRecord) map[string]interface{} {
-	coverURL, _ := publicOrPresignedURL(c.Context(), strOrNilString(d.coverImageR2Key))
+func documentDetailItem(c *fiber.Ctx, tx pgx.Tx, d *documentRecord) map[string]interface{} {
+	coverURL, _ := publicOrPresignedURL(c.Context(), tx, strOrNilString(d.coverImageR2Key))
 	var previewImages []string
 	if coverURL != "" {
 		previewImages = []string{coverURL}
@@ -397,7 +397,7 @@ func handleSearchDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 			&categoryName, &subjectName); err != nil {
 			return nil, apperrors.ErrInternal
 		}
-		items = append(items, documentSearchItem(c, &d, categoryName, subjectName))
+		items = append(items, documentSearchItem(c, tx, &d, categoryName, subjectName))
 	}
 	return map[string]interface{}{"total": total, "page": page, "items": items}, nil
 }
@@ -422,7 +422,7 @@ func handleGetDocumentDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, e
 		return nil, apperrors.ErrInternal
 	}
 	d.viewCount++
-	return documentDetailItem(c, d), nil
+	return documentDetailItem(c, tx, d), nil
 }
 
 func handleGetRelatedDocuments(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *workspaces.EndpointMeta, body map[string]interface{}) (interface{}, *apperrors.AppError) {
@@ -466,7 +466,7 @@ func handleDownloadDocument(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 	if store == nil {
 		return nil, apperrors.ErrInternal
 	}
-	set, serr := store.Load(c.Context())
+	set, serr := store.LoadTx(c.Context(), tx)
 	if serr != nil {
 		return nil, apperrors.ErrInternal
 	}

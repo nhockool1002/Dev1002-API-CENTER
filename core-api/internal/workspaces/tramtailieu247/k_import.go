@@ -220,7 +220,7 @@ func handleGetImportAssetUploadURL(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppM
 	if store == nil {
 		return nil, apperrors.ErrInternal
 	}
-	set, err := store.Load(c.Context())
+	set, err := store.LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.ErrInternal
 	}
@@ -259,7 +259,7 @@ func handleImportDocumentsBulk(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta,
 	if store == nil {
 		return nil, apperrors.ErrInternal
 	}
-	set, serr := store.Load(c.Context())
+	set, serr := store.LoadTx(c.Context(), tx)
 	if serr != nil {
 		return nil, apperrors.ErrInternal
 	}

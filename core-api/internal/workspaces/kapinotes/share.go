@@ -84,7 +84,7 @@ func handleShareUpload(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wor
 		return nil, apperrors.New(413, "KAPINOTES_SHARE_002", "Ghi chú quá lớn để chia sẻ.")
 	}
 
-	set, err := workspaces.Storage().Load(c.Context())
+	set, err := workspaces.Storage().LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.New(503, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ.")
 	}

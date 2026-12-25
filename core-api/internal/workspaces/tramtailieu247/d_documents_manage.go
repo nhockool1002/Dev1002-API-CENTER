@@ -148,7 +148,7 @@ func handleCreateDocumentUploadURL(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppM
 	if store == nil {
 		return nil, apperrors.ErrInternal
 	}
-	set, err := store.Load(c.Context())
+	set, err := store.LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.ErrInternal
 	}
@@ -173,7 +173,7 @@ func handleCreateDocument(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 	if store == nil {
 		return nil, apperrors.ErrInternal
 	}
-	set, err := store.Load(c.Context())
+	set, err := store.LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.ErrInternal
 	}

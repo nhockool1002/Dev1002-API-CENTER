@@ -72,7 +72,7 @@ func handleSyncDownload(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 		return nil, apperrors.ErrUserTokenInvalid
 	}
 
-	set, err := workspaces.Storage().Load(c.Context())
+	set, err := workspaces.Storage().LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.New(503, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ.")
 	}
@@ -111,7 +111,7 @@ func handleSyncUpload(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *work
 		return nil, apperrors.New(413, "KAPINOTES_SYNC_002", "Dữ liệu ghi chú quá lớn để đồng bộ (tối đa 500MB).")
 	}
 
-	set, err := workspaces.Storage().Load(c.Context())
+	set, err := workspaces.Storage().LoadTx(c.Context(), tx)
 	if err != nil {
 		return nil, apperrors.New(503, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ.")
 	}
