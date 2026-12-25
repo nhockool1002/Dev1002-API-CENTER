@@ -71,9 +71,30 @@ func NewStore(db *database.DB, enc *cryptoutil.Encryptor) *Store {
 	return &Store{db: db, enc: enc}
 }
 
+// querier là phần chung giữa *pgxpool.Pool và pgx.Tx mà loadWith cần — cho phép LoadTx chạy
+// truy vấn qua transaction của request thay vì luôn xin 1 connection riêng từ s.db.Pool.
+type querier interface {
+	QueryRow(ctx context.Context, sql string, args ...interface{}) pgx.Row
+}
+
 // Load đọc cấu hình R2 hiện tại (đã giải mã secret). Trả ErrNotConfigured nếu chưa thiết lập.
+// Xin 1 connection riêng từ pool — chỉ dùng khi KHÔNG có transaction request nào đang mở (vd.
+// job nền, CLI). Trong 1 Handler đã có tx (mọi request APP_SIGN), dùng LoadTx thay vì hàm này:
+// gọi Load() trong lúc tx đang mở giữ 2 connection cùng lúc cho 1 request — dưới tải cao có thể
+// khiến cả pool bị chiếm hết bởi các tx đang chờ xin thêm connection, gây treo toàn bộ API (sự
+// cố 05:09-05:22 UTC 2026-12-25, GET_APP_CONFIG/GET_BOUNDARY_PACK, xem issue stamppaapp#9).
 func (s *Store) Load(ctx context.Context) (*Settings, error) {
-	row := s.db.Pool.QueryRow(ctx, `
+	return s.loadWith(ctx, s.db.Pool)
+}
+
+// LoadTx giống Load nhưng chạy truy vấn qua tx của request đang mở thay vì xin thêm 1
+// connection mới từ pool — tránh lỗi đã gây sự cố treo API ở Load (xem ghi chú trên).
+func (s *Store) LoadTx(ctx context.Context, tx pgx.Tx) (*Settings, error) {
+	return s.loadWith(ctx, tx)
+}
+
+func (s *Store) loadWith(ctx context.Context, q querier) (*Settings, error) {
+	row := q.QueryRow(ctx, `
 		SELECT provider, account_id, access_key_id, secret_access_key, bucket,
 		       COALESCE(public_base_url,''), COALESCE(updated_by,''), updated_at
 		FROM core.storage_settings WHERE id = 1`)

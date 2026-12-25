@@ -417,7 +417,7 @@ func handleGetPlaceDetail(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *
 			var authorName *string
 			if rows.Scan(&photoID, &key, &authorID, &authorName) == nil {
 				photos = append(photos, map[string]interface{}{
-					"photo_id": photoID, "url": resolveStorageKeyURL(c, ctx, key), "author": map[string]interface{}{"user_id": authorID, "display_name": authorName},
+					"photo_id": photoID, "url": resolveStorageKeyURL(c, ctx, tx, key), "author": map[string]interface{}{"user_id": authorID, "display_name": authorName},
 				})
 			}
 		}

@@ -64,7 +64,7 @@ func handleGetAppConfig(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep *wo
 	// ở đây, vì chỉ ops mới biết domain thật. Nếu chưa cấu hình public_base_url, giữ nguyên giá
 	// trị seed để không 500, nhưng link con dấu sẽ không tải được cho tới khi ops điền domain thật.
 	if store := workspaces.Storage(); store != nil {
-		if set, err := store.Load(ctx); err == nil && set.PublicBaseURL != "" {
+		if set, err := store.LoadTx(ctx, tx); err == nil && set.PublicBaseURL != "" {
 			base := strings.TrimRight(set.PublicBaseURL, "/")
 			if !strings.HasPrefix(base, "http://") && !strings.HasPrefix(base, "https://") {
 				base = "https://" + base

@@ -323,7 +323,7 @@ func handleGetBoundaryPack(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep 
 
 	var downloadURL interface{}
 	if workspaces.Storage() != nil {
-		if set, err := workspaces.Storage().Load(ctx); err == nil {
+		if set, err := workspaces.Storage().LoadTx(ctx, tx); err == nil {
 			if url, err := storageSignGet(c, set, *storageKey); err == nil {
 				downloadURL = url
 			}

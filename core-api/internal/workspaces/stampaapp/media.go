@@ -86,16 +86,16 @@ func resolveMediaURL(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, mediaID *stri
 	if err := tx.QueryRow(ctx, `SELECT storage_key FROM media WHERE id = $1`, *mediaID).Scan(&storageKey); err != nil {
 		return nil
 	}
-	return resolveStorageKeyURL(c, ctx, storageKey)
+	return resolveStorageKeyURL(c, ctx, tx, storageKey)
 }
 
 // resolveStorageKeyURL presign thẳng 1 storage_key đã biết sẵn (không cần tra bảng media) —
 // dùng khi đã có storage_key trong tay (vd. ATTACH_TRIP_PHOTOS vừa ghi xong).
-func resolveStorageKeyURL(c *fiber.Ctx, ctx context.Context, storageKey string) interface{} {
+func resolveStorageKeyURL(c *fiber.Ctx, ctx context.Context, tx pgx.Tx, storageKey string) interface{} {
 	if storageKey == "" {
 		return nil
 	}
-	set, err := workspaces.Storage().Load(ctx)
+	set, err := workspaces.Storage().LoadTx(ctx, tx)
 	if err != nil {
 		return nil
 	}
@@ -143,7 +143,7 @@ func handleRequestMediaUpload(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, 
 		return nil, apperrors.New(413, "STAMPA_MEDIA_TOO_LARGE", "Ảnh quá lớn.")
 	}
 
-	set, err := workspaces.Storage().Load(ctx)
+	set, err := workspaces.Storage().LoadTx(ctx, tx)
 	if err != nil {
 		return nil, apperrors.New(503, "STORAGE_NOT_CONFIGURED", "Hệ thống chưa cấu hình kết nối lưu trữ.")
 	}
@@ -215,7 +215,7 @@ func handleAttachTripPhotos(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 			// Trước đây chuyển pending -> uploaded không kiểm tra file có thật trên R2 không
 			// (issue #4 mục 5) — client có thể gọi ATTACH_TRIP_PHOTOS trước khi PUT presigned
 			// URL xong (hoặc PUT thất bại) và ảnh sẽ bị coi là "đã gắn" dù chưa hề tồn tại.
-			set, serr := workspaces.Storage().Load(ctx)
+			set, serr := workspaces.Storage().LoadTx(ctx, tx)
 			if serr != nil {
 				failed = append(failed, map[string]interface{}{"media_id": mediaID, "reason": "STAMPA_MEDIA_NOT_READY"})
 				continue
@@ -265,7 +265,7 @@ func handleAttachTripPhotos(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta, ep
 		}
 		existingCount++
 		attached = append(attached, map[string]interface{}{
-			"photo_id": photoID, "media_id": mediaID, "thumb_url": resolveStorageKeyURL(c, ctx, storageKey), "day": dayIndex + 1,
+			"photo_id": photoID, "media_id": mediaID, "thumb_url": resolveStorageKeyURL(c, ctx, tx, storageKey), "day": dayIndex + 1,
 			"lat": lat, "lng": lng, "located_by": locatedBy,
 		})
 	}

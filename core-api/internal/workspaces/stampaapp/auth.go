@@ -806,7 +806,7 @@ func handleGetDataExportStatus(c *fiber.Ctx, tx pgx.Tx, app *workspaces.AppMeta,
 	}
 	resp := map[string]interface{}{"export_id": exportID, "status": status, "download_url": nil, "expires_at": expiresAt, "size_bytes": sizeBytes}
 	if status == "ready" && storageKey != nil && workspaces.Storage() != nil {
-		if set, err := workspaces.Storage().Load(c.Context()); err == nil {
+		if set, err := workspaces.Storage().LoadTx(c.Context(), tx); err == nil {
 			if url, err := storageSignGet(c, set, *storageKey); err == nil {
 				resp["download_url"] = url
 			}
