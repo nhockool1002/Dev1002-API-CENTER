@@ -89,7 +89,7 @@ var defaultAppConfigJSON = []byte(`{
 		"exif_import": false, "pro": false, "world_scope": true
 	},
 	"map_styles": {"dark": "https://tiles.openfreemap.org/styles/dark", "light": "https://tiles.openfreemap.org/styles/positron"},
-	"map_attribution": "© OpenStreetMap contributors · openstreetmap.org/copyright",
+	"map_attribution": "OpenFreeMap © OpenMapTiles Data from OpenStreetMap",
 	"stamp_cdn_base": "https://cdn.stampa.app/stamps/",
 	"legal": {
 		"terms_url": "https://stampa.app/terms", "privacy_url": "https://stampa.app/privacy",
